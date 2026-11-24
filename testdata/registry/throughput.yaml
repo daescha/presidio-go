@@ -1,0 +1,346 @@
+global_regex_flags: 26
+recognizers:
+- name: AuAbnRecognizer
+  supported_languages:
+  - en
+- name: AuAcnRecognizer
+  supported_languages:
+  - en
+- name: AuMedicareRecognizer
+  supported_languages:
+  - en
+- name: AuTfnRecognizer
+  supported_languages:
+  - en
+- name: CreditCardRecognizer
+  supported_languages:
+  - context:
+    - credit
+    - card
+    - visa
+    - mastercard
+    - cc
+    - amex
+    - discover
+    - jcb
+    - diners
+    - maestro
+    - instapayment
+    language: en
+  - context:
+    - tarjeta
+    - credito
+    - visa
+    - mastercard
+    - cc
+    - amex
+    - discover
+    - jcb
+    - diners
+    - maestro
+    - instapayment
+    language: es
+  - context:
+    - kreditkarte
+    - karte
+    - kredit
+    - visa
+    - mastercard
+    - cc
+    - amex
+    - discover
+    - jcb
+    - diners
+    - maestro
+    - instapayment
+    - kartenzahlung
+    - bankkarte
+    - ec-karte
+    - girocard
+    - zahlung
+    language: de
+- name: CryptoRecognizer
+- name: DateRecognizer
+- name: DePersonTitleRecognizer
+  patterns:
+  - name: de person title
+    regex: (?-i:\b(?:Dipl\.-Ing\.|Dipl\.-Kfm\.|Prof\.|Dr\.|Herrn?|Frau|Fräulein|Ing\.|med\.|jur\.|rer\.|nat\.|phil\.|habil\.)(?:\s+(?:Dipl\.-Ing\.|Dipl\.-Kfm\.|Prof\.|Dr\.|Herrn?|Frau|Fräulein|Ing\.|med\.|jur\.|rer\.|nat\.|phil\.|habil\.))*\s+[A-ZÄÖÜ][\w'-]*(?:\s+[A-ZÄÖÜ][\w'-]*)?)
+    score: 0.4
+  supported_entity: PERSON
+  supported_languages:
+  - language: de
+  type: custom
+- name: DePostalCodeRecognizer
+  patterns:
+  - name: de postal code (weak)
+    regex: \b(?:0[1-9]|[1-9]\d)\d{3}\b
+    score: 0.1
+  score_thresholds:
+    LOCATION: 0.35
+  supported_entity: LOCATION
+  supported_languages:
+  - context:
+    - plz
+    - postleitzahl
+    - anschrift
+    - adresse
+    - wohn
+    - postfach
+    - zustell
+    - ansässig
+    language: de
+  type: custom
+- name: DeStreetAddressRecognizer
+  patterns:
+  - name: de street address
+    regex: \b[\w.-]{4,}(?:stra(?:ß|ss)e|str\.|weg|allee|gasse|damm|ufer|steig|chaussee|promenade)\s+\d{1,4}(?:\s?[a-z])?\b
+    score: 0.4
+  - name: de street address (separate type word)
+    regex: \b(?!(?:der|die|das|den|dem|des|ein\w*|kein\w*|mein\w*|dein\w*|sein\w*|ihr\w*|unser\w*|eur\w*|dies\w*|jed\w*|im|am|zum|zur|vom|beim|und|oder|auf|in|an|unter|über|für|mit|nach|von|bei)\s)[\w.-]{3,}\s+(?:stra(?:ß|ss)e|str\.|weg|allee|gasse|damm|ufer|steig|chaussee|promenade|wall|ring|kai|markt|graben)\s+\d{1,4}(?:\s?[a-z])?\b
+    score: 0.4
+  - name: de street address (preposition or platz, weak)
+    regex: \b(?:(?:am|im|zum|zur|an\s+der|an\s+den|auf\s+der|auf\s+dem|in\s+der|in\s+den|unter\s+den|hinter\s+der|vor\s+dem)\s+[\w.-]{3,}|[\w.-]{2,}platz)\s+\d{1,4}(?:\s?[a-z])?\b
+    score: 0.1
+  score_thresholds:
+    LOCATION: 0.35
+  supported_entity: LOCATION
+  supported_languages:
+  - context:
+    - anschrift
+    - adresse
+    - wohn
+    - sitz
+    - zustell
+    - postfach
+    language: de
+  type: custom
+- name: DeUpperCaseNameRecognizer
+  patterns:
+  - name: de upper case name (weak)
+    regex: (?-i:\b[A-ZÄÖÜ][A-ZÄÖÜß]+(?:\s+[A-ZÄÖÜ][A-ZÄÖÜß]+){1,2}\b(?=[^a-zäöüß]{0,200}[a-zäöüß]))
+    score: 0.1
+  score_thresholds:
+    PERSON: 0.35
+  supported_entity: PERSON
+  supported_languages:
+  - context:
+    - name
+    - patient
+    - kunde
+    - kontoinhaber
+    - antragsteller
+    - empfänger
+    - zeuge
+    - beklagt
+    - kläger
+    - mitarbeiter
+    - personal
+    - versichert
+    - teilnehmer
+    - geboren
+    - unterzeichn
+    - sachbearbeiter
+    language: de
+  type: custom
+- name: EmailRecognizer
+- name: EsNieRecognizer
+  supported_languages:
+  - es
+- name: EsNifRecognizer
+  supported_languages:
+  - es
+- name: EsPersonTitleRecognizer
+  patterns:
+  - name: es person title
+    regex: (?-i:\b(?:Sra?\.|Srta\.|D\.ª|Dª\.?|Dña\.|Dra?\.|D\.|Doña|Don|Lda\.|Ldo\.|Lcd[ao]\.)\s+(?!(?:El|La|Los|Las|Un|Una|En|Se|No|Y|Por|Para|Con|Al|Del)\b)[A-ZÁÉÍÓÚÑÜ][\w'-]*(?:\s+(?:de\s+la\s+|de\s+|del\s+)?[A-ZÁÉÍÓÚÑÜ][\w'-]*){0,2})
+    score: 0.4
+  supported_entity: PERSON
+  supported_languages:
+  - language: es
+  type: custom
+- name: EsPostalCodeRecognizer
+  patterns:
+  - name: es postal code (weak)
+    regex: \b(?:0[1-9]|[1-4]\d|5[0-2])\d{3}\b
+    score: 0.1
+  score_thresholds:
+    LOCATION: 0.35
+  supported_entity: LOCATION
+  supported_languages:
+  - context:
+    - cp
+    - postal
+    - codigo
+    - código
+    - domicilio
+    - direccion
+    - dirección
+    - empadronado
+    - empadronamiento
+    - residencia
+    - reside
+    - localidad
+    language: es
+  type: custom
+- name: EsStreetAddressRecognizer
+  patterns:
+  - name: es street address
+    regex: \b(?:(?:calle|c/|avenida|avda\.|av\.|paseo|p[ºo]\.|ronda|camino|carretera|ctra\.|traves[ií]a|glorieta|plaza|pza\.|carrer|avinguda|passeig|pla[çc]a|r[uú]a)\s*(?:(?:de\s+la|de\s+los|de\s+las|del|de|d'|do|da|dos|das)\s*)?(?!(?:garaje|aparcamiento)\b)(?:(?!(?:estaba|está|es|fue|era|con|en|por|para|sin|y|o|que|se|hasta|desde|durante|a|al|el|la|los|las|un|una|su|sus|tras)\s)[\w'.-]+\s+){0,3}?(?!(?:estaba|está|es|fue|era|con|en|por|para|sin|y|o|que|se|hasta|desde|durante|a|al|el|la|los|las|un|una|su|sus|tras)[\s,])[\w'.-]*[^\W\d_][\w'.-]*|gran\s+v[ií]a),?\s+(?:n\.?[ºo]\s*|n[uú]m\.\s*)?\d{1,4}\b
+    score: 0.4
+  supported_entity: LOCATION
+  supported_languages:
+  - context:
+    - domicilio
+    - dirección
+    - direccion
+    - reside
+    - residencia
+    - sede
+    language: es
+  type: custom
+- name: EsUpperCaseNameRecognizer
+  patterns:
+  - name: es upper case name (weak)
+    regex: (?-i:\b[A-ZÁÉÍÓÚÑÜ][A-ZÁÉÍÓÚÑÜ]+(?:\s+(?:DE\s+LA\s+|DE\s+LOS\s+|DE\s+|DEL\s+)?[A-ZÁÉÍÓÚÑÜ][A-ZÁÉÍÓÚÑÜ]+){1,2}\b(?=[^a-záéíóúñü]{0,200}[a-záéíóúñü]))
+    score: 0.1
+  score_thresholds:
+    PERSON: 0.35
+  supported_entity: PERSON
+  supported_languages:
+  - context:
+    - nombre
+    - apellido
+    - titular
+    - cliente
+    - paciente
+    - solicitante
+    - interesad
+    - firmante
+    - empleado
+    - trabajador
+    - asegurado
+    - beneficiario
+    - destinatario
+    - remitente
+    - testigo
+    - demandante
+    - demandado
+    - nacid
+    - ordenante
+    - candidato
+    language: es
+  type: custom
+- name: IbanRecognizer
+- name: InAadhaarRecognizer
+  supported_languages:
+  - en
+- enabled: false
+  name: InGstinRecognizer
+- name: InPanRecognizer
+  supported_languages:
+  - en
+- name: InPassportRecognizer
+  supported_languages:
+  - en
+- name: InVehicleRegistrationRecognizer
+  supported_languages:
+  - en
+- name: InVoterRecognizer
+  supported_languages:
+  - en
+- name: IpRecognizer
+- name: MacAddressRecognizer
+- name: MedicalLicenseRecognizer
+- enabled: false
+  name: NgNinRecognizer
+- enabled: false
+  name: NgVehicleRegistrationRecognizer
+- name: NhsRecognizer
+  supported_languages:
+  - en
+- name: PhoneRecognizer
+- name: SgFinRecognizer
+  supported_languages:
+  - en
+- name: SpacyRecognizer
+- name: UkNinoRecognizer
+  supported_languages:
+  - en
+- name: UkPassportRecognizer
+  supported_languages:
+  - en
+- name: UkPostcodeRecognizer
+  supported_languages:
+  - en
+- name: UkVehicleRegistrationRecognizer
+  supported_languages:
+  - en
+- name: UrlRecognizer
+- name: UsBankRecognizer
+  supported_languages:
+  - en
+  - es
+- name: UsItinRecognizer
+  supported_languages:
+  - en
+  - es
+- name: UsLicenseRecognizer
+  supported_languages:
+  - en
+  - es
+- name: UsNpiRecognizer
+  supported_languages:
+  - en
+  - es
+- name: UsPassportRecognizer
+  supported_languages:
+  - en
+  - es
+- name: UsSsnRecognizer
+  supported_languages:
+  - en
+  - es
+- name: UsStreetAddressRecognizer
+  patterns:
+  - name: us street address
+    regex: \b\d{1,5}[a-z]?\s+(?:(?!of\s|the\s|and\s|a\s|in\s|to\s|at\s)[\w'.-]+\s+){1,3}(?:street|avenue|ave|road|rd|lane|ln|boulevard|blvd|drive|court|terrace|circle|parkway|pkwy|highway|hwy)\b
+    score: 0.4
+  supported_entity: LOCATION
+  supported_languages:
+  - context:
+    - address
+    - street
+    - mailing
+    - mail
+    - residence
+    - resides
+    - delivery
+    - deliver
+    - shipping
+    - posted
+    language: en
+  type: custom
+- name: UsZipCodeRecognizer
+  patterns:
+  - name: us zip code (weak)
+    regex: \b\d{5}(?:-\d{4})?\b
+    score: 0.1
+  score_thresholds:
+    LOCATION: 0.35
+  supported_entity: LOCATION
+  supported_languages:
+  - context:
+    - zip
+    - zipcode
+    - postal
+    - postcode
+    - address
+    - mailing
+    - residence
+    - resides
+    language: en
+  type: custom
+supported_languages:
+- en
+- de
+- es

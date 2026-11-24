@@ -1,0 +1,362 @@
+{
+  "anonymize": [
+    {
+      "name": "single",
+      "text": "My card is 4111111111111111 ok",
+      "results": [
+        {
+          "entity_type": "CREDIT_CARD",
+          "start": 11,
+          "end": 27,
+          "score": 0.9
+        }
+      ],
+      "expected": "My card is <34313131313131313131313131313131> ok"
+    },
+    {
+      "name": "two_persons_space_merge",
+      "text": "John Smith",
+      "results": [
+        {
+          "entity_type": "PERSON",
+          "start": 0,
+          "end": 4,
+          "score": 0.85
+        },
+        {
+          "entity_type": "PERSON",
+          "start": 5,
+          "end": 10,
+          "score": 0.85
+        }
+      ],
+      "expected": "<4a6f686e20536d697468>"
+    },
+    {
+      "name": "two_persons_tab_no_merge",
+      "text": "John\tSmith",
+      "results": [
+        {
+          "entity_type": "PERSON",
+          "start": 0,
+          "end": 4,
+          "score": 0.85
+        },
+        {
+          "entity_type": "PERSON",
+          "start": 5,
+          "end": 10,
+          "score": 0.85
+        }
+      ],
+      "expected": "<4a6f686e>\t<536d697468>"
+    },
+    {
+      "name": "multi_space_merge",
+      "text": "A   B",
+      "results": [
+        {
+          "entity_type": "PERSON",
+          "start": 0,
+          "end": 1,
+          "score": 0.8
+        },
+        {
+          "entity_type": "PERSON",
+          "start": 4,
+          "end": 5,
+          "score": 0.8
+        }
+      ],
+      "expected": "<4120202042>"
+    },
+    {
+      "name": "adjacent_no_space",
+      "text": "JohnSmith",
+      "results": [
+        {
+          "entity_type": "PERSON",
+          "start": 0,
+          "end": 4,
+          "score": 0.8
+        },
+        {
+          "entity_type": "PERSON",
+          "start": 4,
+          "end": 9,
+          "score": 0.8
+        }
+      ],
+      "expected": "<4a6f686e><536d697468>"
+    },
+    {
+      "name": "contained_diff_type",
+      "text": "abcdefgh",
+      "results": [
+        {
+          "entity_type": "A",
+          "start": 0,
+          "end": 8,
+          "score": 0.5
+        },
+        {
+          "entity_type": "B",
+          "start": 2,
+          "end": 4,
+          "score": 0.9
+        }
+      ],
+      "expected": "<6162636465666768>"
+    },
+    {
+      "name": "equal_indices_diff_score",
+      "text": "abcd",
+      "results": [
+        {
+          "entity_type": "X",
+          "start": 0,
+          "end": 4,
+          "score": 0.5
+        },
+        {
+          "entity_type": "Y",
+          "start": 0,
+          "end": 4,
+          "score": 0.9
+        }
+      ],
+      "expected": "<61626364>"
+    },
+    {
+      "name": "same_type_overlap_merge",
+      "text": "abcdefgh",
+      "results": [
+        {
+          "entity_type": "A",
+          "start": 0,
+          "end": 4,
+          "score": 0.5
+        },
+        {
+          "entity_type": "A",
+          "start": 2,
+          "end": 6,
+          "score": 0.9
+        }
+      ],
+      "expected": "<616263646566>gh"
+    },
+    {
+      "name": "accented_merge",
+      "text": "Jose Lopez",
+      "results": [
+        {
+          "entity_type": "PERSON",
+          "start": 0,
+          "end": 4,
+          "score": 0.9
+        },
+        {
+          "entity_type": "PERSON",
+          "start": 5,
+          "end": 10,
+          "score": 0.9
+        }
+      ],
+      "expected": "<4a6f7365204c6f70657a>"
+    },
+    {
+      "name": "multibyte_accented",
+      "text": "café 4111 end",
+      "results": [
+        {
+          "entity_type": "MISC",
+          "start": 0,
+          "end": 4,
+          "score": 0.9
+        },
+        {
+          "entity_type": "CREDIT_CARD",
+          "start": 5,
+          "end": 9,
+          "score": 0.9
+        }
+      ],
+      "expected": "<636166c3a9> <34313131> end"
+    },
+    {
+      "name": "emoji_index",
+      "text": "PII🎉 4111 end",
+      "results": [
+        {
+          "entity_type": "CREDIT_CARD",
+          "start": 6,
+          "end": 10,
+          "score": 0.9
+        }
+      ],
+      "expected": "PII🎉 4<31313120>end"
+    },
+    {
+      "name": "at_end",
+      "text": "call 4111",
+      "results": [
+        {
+          "entity_type": "CREDIT_CARD",
+          "start": 5,
+          "end": 9,
+          "score": 0.9
+        }
+      ],
+      "expected": "call <34313131>"
+    },
+    {
+      "name": "three_mixed",
+      "text": "a 4111 b bob@x.io c",
+      "results": [
+        {
+          "entity_type": "CREDIT_CARD",
+          "start": 2,
+          "end": 6,
+          "score": 0.9
+        },
+        {
+          "entity_type": "EMAIL",
+          "start": 9,
+          "end": 17,
+          "score": 0.9
+        }
+      ],
+      "expected": "a <34313131> b <626f6240782e696f> c"
+    },
+    {
+      "name": "unsorted_input",
+      "text": "aaa bbb ccc",
+      "results": [
+        {
+          "entity_type": "T",
+          "start": 8,
+          "end": 11,
+          "score": 0.7
+        },
+        {
+          "entity_type": "T",
+          "start": 0,
+          "end": 3,
+          "score": 0.7
+        }
+      ],
+      "expected": "<616161> bbb <636363>"
+    },
+    {
+      "name": "partial_overlap_diff_type",
+      "text": "abcdefgh",
+      "results": [
+        {
+          "entity_type": "A",
+          "start": 0,
+          "end": 5,
+          "score": 0.5
+        },
+        {
+          "entity_type": "B",
+          "start": 3,
+          "end": 8,
+          "score": 0.9
+        }
+      ],
+      "expected": "<6162636465><6465666768>"
+    },
+    {
+      "name": "contained_same_start",
+      "text": "abcdefgh",
+      "results": [
+        {
+          "entity_type": "A",
+          "start": 0,
+          "end": 5,
+          "score": 0.9
+        },
+        {
+          "entity_type": "B",
+          "start": 0,
+          "end": 3,
+          "score": 0.5
+        }
+      ],
+      "expected": "<6162636465>fgh"
+    },
+    {
+      "name": "three_same_type_two_merge",
+      "text": "aa bb  cc",
+      "results": [
+        {
+          "entity_type": "T",
+          "start": 0,
+          "end": 2,
+          "score": 0.8
+        },
+        {
+          "entity_type": "T",
+          "start": 3,
+          "end": 5,
+          "score": 0.8
+        },
+        {
+          "entity_type": "T",
+          "start": 7,
+          "end": 9,
+          "score": 0.8
+        }
+      ],
+      "expected": "<616120626220206363>"
+    }
+  ],
+  "deanonymize": [
+    {
+      "name": "single",
+      "text": "start <deadbeef> end",
+      "results": [
+        {
+          "entity_type": "CREDIT_CARD",
+          "start": 6,
+          "end": 16,
+          "score": 1.0
+        }
+      ],
+      "expected": "start R(<deadbeef>) end"
+    },
+    {
+      "name": "two_tokens",
+      "text": "<aa> mid <bb>",
+      "results": [
+        {
+          "entity_type": "T",
+          "start": 0,
+          "end": 4,
+          "score": 1.0
+        },
+        {
+          "entity_type": "T",
+          "start": 9,
+          "end": 13,
+          "score": 1.0
+        }
+      ],
+      "expected": "R(<aa>) mid R(<bb>)"
+    },
+    {
+      "name": "multibyte_before",
+      "text": "café <aa> x",
+      "results": [
+        {
+          "entity_type": "T",
+          "start": 5,
+          "end": 9,
+          "score": 1.0
+        }
+      ],
+      "expected": "café R(<aa>) x"
+    }
+  ]
+}

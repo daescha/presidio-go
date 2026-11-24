@@ -1,0 +1,294 @@
+package presidio
+
+import (
+	"cmp"
+	"encoding/json"
+	"maps"
+	"math"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
+)
+
+func profileAnalyzer(tb testing.TB, profile string) *Analyzer {
+	tb.Helper()
+	registry, err := os.ReadFile("testdata/registry/" + profile + ".yaml")
+	require.NoError(tb, err)
+	a, err := NewAnalyzer(Options{Languages: []string{"en", "de", "es"}, Registry: registry})
+	require.NoError(tb, err)
+	return a
+}
+
+type goldenCase struct {
+	Language string   `json:"language"`
+	Text     string   `json:"text"`
+	Entities []string `json:"entities"`
+	Results  [][]any  `json:"results"`
+}
+
+func loadAnalyzerGolden(tb testing.TB, profile string) []goldenCase {
+	tb.Helper()
+	raw, err := os.ReadFile("testdata/analyzer_golden_" + profile + ".json")
+	require.NoError(tb, err)
+	var golden struct{ Cases []goldenCase }
+	require.NoError(tb, json.Unmarshal(raw, &golden))
+	return golden.Cases
+}
+
+// replayNER returns the recorded model output per language and text as Results, labels mapped through mapping.
+func replayNER(tb testing.TB, file string, mapping map[string]string, ignore []string, score float64) map[[2]string][]Result {
+	tb.Helper()
+	raw, err := os.ReadFile(file)
+	require.NoError(tb, err)
+	var fixture struct {
+		Cases []struct {
+			Language, Text string
+			Entities       [][]any
+		}
+	}
+	require.NoError(tb, json.Unmarshal(raw, &fixture))
+	out := map[[2]string][]Result{}
+	for _, c := range fixture.Cases {
+		results := []Result{}
+		for _, e := range c.Entities {
+			label := e[2].(string)
+			if slices.Contains(ignore, label) {
+				continue
+			}
+			r := Result{Entity: cmp.Or(mapping[label], label), Start: int(e[0].(float64)), End: int(e[1].(float64)), Score: score}
+			if len(e) > 3 {
+				r.Score = float64(float32(e[3].(float64)))
+			}
+			if !slices.Contains(ignore, r.Entity) {
+				results = append(results, r)
+			}
+		}
+		out[[2]string{c.Language, c.Text}] = results
+	}
+	return out
+}
+
+func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
+
+// TestAnalyzerMatchesPythonGolden merges replayed spaCy and GLiNER output as Presidio's own NER recognizers would.
+func TestAnalyzerMatchesPythonGolden(t *testing.T) {
+	for _, run := range []struct {
+		name, profile string
+		spacy, gliner bool
+	}{{"throughput", "throughput", false, false}, {"throughput-spacy", "throughput", true, false}, {"precision", "precision", false, true}, {"accuracy", "accuracy", true, true}} {
+		t.Run(run.name, func(t *testing.T) {
+			raw, err := os.ReadFile("testdata/nlp/" + run.profile + ".yaml")
+			require.NoError(t, err)
+			var nlp struct {
+				LabelsToIgnore []string          `yaml:"labels_to_ignore"`
+				Mapping        map[string]string `yaml:"model_to_presidio_entity_mapping"`
+			}
+			require.NoError(t, yaml.Unmarshal(raw, &nlp))
+			registry, err := os.ReadFile("testdata/registry/" + run.profile + ".yaml")
+			require.NoError(t, err)
+			var reg struct{ Recognizers []recognizerConf }
+			require.NoError(t, yaml.Unmarshal(registry, &reg))
+			a := profileAnalyzer(t, run.profile)
+
+			var known []struct {
+				Language, Text, Entity string
+				Start, End             int
+				Python, Go             *float64
+			}
+			raw, err = os.ReadFile("testdata/analyzer_known_diffs_" + run.profile + ".json")
+			require.NoError(t, err)
+			require.NoError(t, json.Unmarshal(raw, &known))
+			used := make([]bool, len(known))
+
+			var spacy, gliner map[[2]string][]Result
+			var external, spacyEntities []string
+			if run.spacy {
+				spacy = replayNER(t, "testdata/ner_spacy_"+run.profile+".json", nlp.Mapping, nlp.LabelsToIgnore, 0.85)
+				spacyEntities = slices.DeleteFunc(slices.Clone(predefined.Others["SpacyRecognizer"]), func(e string) bool {
+					return !slices.Contains(slices.Collect(maps.Values(nlp.Mapping)), e) || slices.Contains(nlp.LabelsToIgnore, e)
+				})
+				external = spacyEntities
+			}
+			if run.gliner {
+				gliner = replayNER(t, "testdata/ner_gliner_"+run.profile+".json", nil, nil, 0)
+				i := slices.IndexFunc(reg.Recognizers, func(r recognizerConf) bool { return r.Name == "CustomGLiNERRecognizer" })
+				mapping := reg.Recognizers[i].EntityMapping
+				if len(mapping) == 0 {
+					mapping = nlp.Mapping
+				}
+				external = append(slices.Clone(external), slices.Collect(maps.Values(mapping))...)
+			}
+			covered := map[string][]string{}
+			for _, lang := range []string{"en", "de", "es"} {
+				covered[lang] = a.Entities(lang)
+				if external != nil {
+					for _, r := range a.byLanguage[lang] {
+						covered[lang] = append(covered[lang], r.entity)
+					}
+					covered[lang] = slices.Compact(slices.Sorted(slices.Values(append(covered[lang], external...))))
+				}
+				require.Equal(t, external != nil, slices.Contains(covered[lang], "PERSON"), lang)
+				require.Contains(t, covered[lang], "PHONE_NUMBER", lang)
+			}
+			all := slices.Concat(covered["en"], covered["de"], covered["es"])
+			a, err = NewAnalyzer(Options{Languages: []string{"en", "de", "es"}, Entities: all, Registry: registry})
+			require.NoError(t, err)
+
+			key := func(r Result) Result { r.Score = 0; return r }
+			compared := 0
+			for _, c := range loadAnalyzerGolden(t, run.profile) {
+				want := map[Result]float64{}
+				for _, r := range c.Results {
+					if entity := r[0].(string); slices.Contains(covered[c.Language], entity) {
+						want[Result{Entity: entity, Start: int(r[1].(float64)), End: int(r[2].(float64))}] = r[3].(float64)
+					}
+				}
+				for i, k := range known {
+					if k.Language != c.Language || k.Text != c.Text {
+						continue
+					}
+					if used[i] = true; !slices.Contains(covered[c.Language], k.Entity) {
+						continue
+					}
+					key := Result{Entity: k.Entity, Start: k.Start, End: k.End}
+					w, ok := want[key]
+					require.Equal(t, k.Python != nil, ok, "%s %q %v", c.Language, c.Text, key)
+					require.True(t, !ok || near(w, *k.Python), "%s %q %v python %v", c.Language, c.Text, key, w)
+					if delete(want, key); k.Go != nil {
+						want[key] = *k.Go
+					}
+				}
+				requested := covered[c.Language]
+				if run.gliner {
+					requested = c.Entities
+				}
+				got, err := a.Analyze(c.Text, c.Language)
+				require.NoError(t, err)
+				got = slices.DeleteFunc(got, func(r Result) bool { return !slices.Contains(requested, r.Entity) })
+				ner := slices.DeleteFunc(slices.Clone(spacy[[2]string{c.Language, c.Text}]), func(r Result) bool {
+					return !slices.Contains(requested, r.Entity) || !slices.Contains(spacyEntities, r.Entity)
+				})
+				got = Merge(got, ner, gliner[[2]string{c.Language, c.Text}])
+				compared += len(want)
+				gotScores := map[Result]float64{}
+				for _, r := range got {
+					gotScores[key(r)] = r.Score
+				}
+				if !maps.EqualFunc(want, gotScores, near) {
+					t.Errorf("%s %q\n want %v\n  got %v", c.Language, c.Text, want, gotScores)
+				}
+			}
+			for i, k := range known {
+				require.True(t, used[i], "stale known difference: %s %q %s %d-%d", k.Language, k.Text, k.Entity, k.Start, k.End)
+			}
+			t.Logf("%d python results, %d known differences", compared, len(known))
+		})
+	}
+}
+
+func TestChecksumRecognizersMatchPythonGolden(t *testing.T) {
+	raw, err := os.ReadFile("testdata/checksum_golden.json")
+	require.NoError(t, err)
+	var golden struct {
+		Cases []struct {
+			Recognizer, Language, Text string
+			Results                    [][]any
+		}
+	}
+	require.NoError(t, json.Unmarshal(raw, &golden))
+
+	var registry strings.Builder
+	seen := map[string]bool{}
+	var langs []string
+	for _, c := range golden.Cases {
+		if !seen[c.Recognizer+c.Language] {
+			registry.WriteString("- name: " + c.Recognizer + "\n  supported_language: " + c.Language + "\n")
+		}
+		if !seen[c.Language] {
+			langs = append(langs, c.Language)
+		}
+		seen[c.Recognizer+c.Language], seen[c.Language] = true, true
+	}
+	a, err := NewAnalyzer(Options{Languages: langs, Registry: []byte("recognizers:\n" + registry.String())})
+	require.NoError(t, err)
+
+	for _, c := range golden.Cases {
+		i := slices.IndexFunc(a.byLanguage[c.Language], func(r *localRecognizer) bool { return r.class == c.Recognizer })
+		require.GreaterOrEqual(t, i, 0, c.Recognizer)
+		r := a.byLanguage[c.Language][i]
+		require.Contains(t, a.Entities(c.Language), r.entity, c.Recognizer)
+		var want []Result
+		for _, x := range c.Results {
+			want = append(want, Result{Entity: x[0].(string), Start: int(x[1].(float64)), End: int(x[2].(float64)), Score: x[3].(float64)})
+		}
+		got, err := r.analyze(c.Text)
+		require.NoError(t, err)
+		require.ElementsMatch(t, want, got, "%s %q", c.Recognizer, c.Text)
+	}
+}
+
+func TestContextStopsAtSentenceEnd(t *testing.T) {
+	a := profileAnalyzer(t, "precision")
+	i := slices.IndexFunc(a.byLanguage["es"], func(r *localRecognizer) bool {
+		got, _ := r.analyze("en 23004 hoy")
+		return r.entity == "LOCATION" && slices.Contains(r.context, "domicilio") && len(got) == 1
+	})
+	require.GreaterOrEqual(t, i, 0)
+	postal := a.byLanguage["es"][i]
+	for text, boosted := range map[string]bool{
+		"Alta cursada con domicilio en 23004 Jaén.":                              true,
+		"No se registró cambio de domicilio. La pieza 24920 está descatalogada.": false,
+	} {
+		results, err := postal.analyze(text)
+		require.NoError(t, err)
+		require.Len(t, results, 1, text)
+		require.Equal(t, boosted, supportiveContext(tokenize(text, "es"), results[0].Start, postal.context), text)
+	}
+}
+
+func TestDefaultAnalyzer(t *testing.T) {
+	a, err := NewAnalyzer(Options{})
+	require.NoError(t, err)
+	require.Contains(t, a.Entities("en"), "CREDIT_CARD")
+	require.Empty(t, a.Entities("de"))
+	got, err := a.Analyze("Call 212-555-0123 or mail jane@example.com, card 4111 1111 1111 1111.", "en")
+	require.NoError(t, err)
+	entities := map[string]bool{}
+	for _, r := range got {
+		entities[r.Entity] = true
+	}
+	for _, e := range []string{"PHONE_NUMBER", "EMAIL_ADDRESS", "CREDIT_CARD"} {
+		require.True(t, entities[e], "%s missing from %v", e, got)
+	}
+
+	only, err := NewAnalyzer(Options{Entities: []string{"EMAIL_ADDRESS"}, ScoreThreshold: 0.9})
+	require.NoError(t, err)
+	got, err = only.Analyze("mail jane@example.com, card 4111 1111 1111 1111", "en")
+	require.NoError(t, err)
+	require.Equal(t, []Result{{Entity: "EMAIL_ADDRESS", Start: 5, End: 21, Score: 1}}, got)
+}
+
+func TestMerge(t *testing.T) {
+	ner := []Result{{Entity: "PERSON", Start: 0, End: 4, Score: 0.85}, {Entity: "EMAIL_ADDRESS", Start: 9, End: 12, Score: 0.5}}
+	pattern := []Result{{Entity: "EMAIL_ADDRESS", Start: 8, End: 20, Score: 1}, {Entity: "URL", Start: 0, End: 1, Score: 0}}
+	require.Equal(t, []Result{pattern[0], ner[0]}, Merge(pattern, ner))
+}
+
+func BenchmarkAnalyzer(b *testing.B) {
+	a := profileAnalyzer(b, "throughput")
+	cases := loadAnalyzerGolden(b, "throughput")
+	words := 0
+	for _, c := range cases {
+		words += len(strings.Fields(c.Text))
+	}
+	for b.Loop() {
+		for _, c := range cases {
+			_, _ = a.Analyze(c.Text, c.Language)
+		}
+	}
+	b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N)/float64(words)*50, "ms/50words")
+}
