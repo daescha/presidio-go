@@ -1,0 +1,49 @@
+"""Dumps Presidio's predefined pattern recognizers, lookup tables and spaCy stop words to the JSON file in argv[1]."""
+import inspect
+import json
+import sys
+
+import presidio_analyzer.predefined_recognizers as predefined
+from presidio_analyzer import EntityRecognizer, PatternRecognizer
+from presidio_analyzer.predefined_recognizers.generic.iban_patterns import regex_per_country
+from spacy.lang.de.stop_words import STOP_WORDS as DE
+from spacy.lang.en.stop_words import STOP_WORDS as EN
+from spacy.lang.es.stop_words import STOP_WORDS as ES
+
+OVERRIDES = ("validate_result", "invalidate_result", "analyze", "enhance_using_context")
+
+recognizers, others = {}, {}
+for name, cls in sorted(inspect.getmembers(predefined, inspect.isclass)):
+    if not issubclass(cls, EntityRecognizer) or cls is PatternRecognizer:
+        continue
+    try:
+        r = cls()
+    except Exception:
+        continue
+    if not isinstance(r, PatternRecognizer):
+        others[name] = list(r.supported_entities)
+        continue
+    entry = {
+        "entity": r.supported_entities[0],
+        "language": r.supported_language,
+        "patterns": [{"name": p.name, "regex": p.regex, "score": p.score} for p in r.patterns],
+        "context": r.context or [],
+        "custom": any(m in cls.__dict__ for m in OVERRIDES),
+    }
+    if getattr(r, "replacement_pairs", None):
+        entry["replacement_pairs"] = [list(p) for p in r.replacement_pairs]
+    recognizers[name] = entry
+
+vehicle = predefined.InVehicleRegistrationRecognizer()
+tables = {
+    "iban_per_country": regex_per_country,
+    "in_vehicle_two_factor_prefix": sorted(vehicle.two_factor_registration_prefix),
+    "in_vehicle_districts": {k: sorted(v) for k, v in sorted(vehicle.state_rto_district_map.items())},
+    "in_vehicle_diplomatic_codes": sorted(vehicle.in_vehicle_diplomatic_codes),
+    "in_vehicle_foreign_mission_codes": sorted(int(c) for c in vehicle.in_vehicle_foreign_mission_codes),
+}
+stop_words = {lang: sorted(words) for lang, words in (("de", DE), ("en", EN), ("es", ES))}
+
+with open(sys.argv[1], "w", encoding="utf-8") as out:
+    json.dump({"recognizers": recognizers, "others": others, "tables": tables, "stop_words": stop_words}, out, ensure_ascii=False, indent=1, sort_keys=True)
+    out.write("\n")
