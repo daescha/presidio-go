@@ -1,0 +1,78 @@
+# presidio-go
+
+A Go port of [Microsoft Presidio](https://github.com/microsoft/presidio)'s pattern recognizers and anonymizer engine.
+It finds PII such as credit cards, IBANs, emails, phone numbers and national IDs in text, then replaces, masks,
+hashes or redacts it, in process and without Python.
+
+## Parity with Presidio
+
+- `recognizers.json` holds the patterns, context words and lookup tables of Presidio's predefined recognizers,
+  generated from a pinned Presidio release.
+- Each recognizer's checksum validation (Luhn, IBAN, national ID check digits and others) is ported to Go.
+- Context enhancement follows Presidio's `LemmaContextAwareEnhancer` with a tokenizer that approximates spaCy's.
+- Phone numbers use [nyaruka/phonenumbers](https://github.com/nyaruka/phonenumbers), a Go port of libphonenumber,
+  as Presidio's `PhoneRecognizer` uses the Python port.
+- The anonymizer engine resolves overlaps, merges whitespace-separated spans and replaces text exactly as
+  `presidio_anonymizer` does.
+- Golden tests compare results and scores with Presidio's Python output over a multilingual corpus (en, de, es).
+  `testdata/analyzer_known_diffs_*.json` lists every result that differs.
+
+Offsets count runes (Unicode code points), as Presidio does in Python.
+
+Presidio's regexes use lookarounds and backreferences, which Go's `regexp` does not support.
+The analyzer compiles them with [dlclark/regexp2](https://github.com/dlclark/regexp2).
+
+## Usage
+
+```go
+import presidio "github.com/daescha/presidio-go"
+
+a, err := presidio.NewAnalyzer(presidio.Options{Languages: []string{"en"}, ScoreThreshold: 0.4})
+if err != nil {
+	return err
+}
+results, err := a.Analyze("Call 212-555-0123 or mail jane@example.com", "en")
+if err != nil {
+	return err
+}
+text, err := presidio.Anonymize("Call 212-555-0123 or mail jane@example.com", results, map[string]presidio.Operator{
+	"PHONE_NUMBER": presidio.Mask('*', 8, true),
+	"DEFAULT":      presidio.Replace(""), // "<EMAIL_ADDRESS>"
+})
+```
+
+- `Options.Registry` takes a Presidio recognizer-registry YAML (`recognizer_registry.yaml`), including custom
+  pattern recognizers, per-language context and `score_thresholds`. Without it, every predefined recognizer runs.
+- `Options.Entities` limits the entity types; `Analyzer.Entities(language)` lists those the analyzer serves.
+- Built-in operators: `Replace`, `Mask`, `Hash` (SHA-256) and `Redact`. Any `func(entity, text string) (string, error)`
+  is an `Operator` too. `"DEFAULT"` applies to entity types without their own operator.
+- `Deanonymize` applies operators to given spans without conflict resolution, as Presidio's `DeanonymizeEngine` does.
+
+## NER
+
+Named-entity recognition (PERSON, LOCATION, ORGANIZATION from spaCy, GLiNER or transformers) is out of scope.
+Bring your own results and merge them before anonymizing:
+
+```go
+merged := presidio.Merge(results, nerResults)
+text, err := presidio.Anonymize(input, merged, operators)
+```
+
+`Merge` follows Presidio's `remove_duplicates`. A registry entry for an NER recognizer keeps its entities out of
+`Analyzer.Entities`, so a caller sees which entities need an external model.
+
+## Regenerating recognizers.json
+
+```sh
+python -m venv .venv && . .venv/bin/activate
+pip install -r tools/gen/requirements.txt
+python tools/gen/gen_recognizers.py recognizers.json
+go test ./...
+```
+
+`tools/gen/requirements.txt` pins the Presidio release. CI regenerates the file and fails on any difference.
+`testdata/gen_golden.py` records the anonymizer goldens the same way.
+
+## License
+
+MIT; see `LICENSE`. `NOTICE` credits Presidio, spaCy and libphonenumber.
