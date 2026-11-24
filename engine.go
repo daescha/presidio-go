@@ -1,0 +1,203 @@
+package presidio
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"sort"
+	"unicode/utf8"
+)
+
+// Operator returns the replacement for one span; an error aborts the whole call.
+type Operator func(entity, text string) (string, error)
+
+// Replace swaps a span for value, or for "<ENTITY>" when value is empty, as Presidio's replace operator does.
+func Replace(value string) Operator {
+	return func(entity, _ string) (string, error) {
+		if value == "" {
+			return "<" + entity + ">", nil
+		}
+		return value, nil
+	}
+}
+
+func Redact() Operator {
+	return func(string, string) (string, error) { return "", nil }
+}
+
+func Mask(char rune, chars int, fromEnd bool) Operator {
+	return func(_, text string) (string, error) {
+		rs := []rune(text)
+		n := min(max(chars, 0), len(rs))
+		start := 0
+		if fromEnd {
+			start = len(rs) - n
+		}
+		for i := start; i < start+n; i++ {
+			rs[i] = char
+		}
+		return string(rs), nil
+	}
+}
+
+func Hash() Operator {
+	return func(_, text string) (string, error) {
+		sum := sha256.Sum256([]byte(text))
+		return hex.EncodeToString(sum[:]), nil
+	}
+}
+
+type engineSpan struct {
+	entity     string
+	start, end int
+	score      float64
+}
+
+func toSpans(results []Result) []*engineSpan {
+	backing := make([]engineSpan, len(results))
+	spans := make([]*engineSpan, len(results))
+	for i, r := range results {
+		backing[i] = engineSpan{entity: r.Entity, start: r.Start, end: r.End, score: r.Score}
+		spans[i] = &backing[i]
+	}
+	return spans
+}
+
+// Anonymize follows Presidio's AnonymizerEngine; operators map entity types, with "DEFAULT" as fallback, to operators.
+func Anonymize(text string, results []Result, operators map[string]Operator) (string, error) {
+	spans := toSpans(results)
+	sort.SliceStable(spans, func(i, j int) bool {
+		if spans[i].start != spans[j].start {
+			return spans[i].start < spans[j].start
+		}
+		return spans[i].end < spans[j].end
+	})
+	spans = removeConflicts(spans)
+	spans = mergeWhitespace([]rune(text), spans)
+	return operateReverse(text, spans, operators, Replace(""))
+}
+
+// Deanonymize follows Presidio's DeanonymizeEngine: it applies operators without conflict resolution.
+func Deanonymize(text string, results []Result, operators map[string]Operator) (string, error) {
+	keep := func(_, text string) (string, error) { return text, nil }
+	return operateReverse(text, toSpans(results), operators, keep)
+}
+
+// removeConflicts mirrors _remove_conflicts_and_get_text_manipulation_data; pointers let merges reach later iterations.
+func removeConflicts(sorted []*engineSpan) []*engineSpan {
+	var tmp []*engineSpan
+	others := slices.Clone(sorted)
+	for _, r := range sorted {
+		others = removePtr(others, r)
+		merged := false
+		for _, o := range others {
+			if o.entity != r.entity || intersects(r, o) == 0 {
+				continue
+			}
+			o.start = min(r.start, o.start)
+			o.end = max(r.end, o.end)
+			o.score = max(r.score, o.score)
+			merged = true
+			break
+		}
+		if !merged {
+			others = append(others, r)
+			tmp = append(tmp, r)
+		}
+	}
+
+	var unique []*engineSpan
+	others = slices.Clone(tmp)
+	for _, r := range tmp {
+		others = removePtr(others, r)
+		if !slices.ContainsFunc(others, func(o *engineSpan) bool { return hasConflict(r, o) }) {
+			others = append(others, r)
+			unique = append(unique, r)
+		}
+	}
+	return unique
+}
+
+func mergeWhitespace(orig []rune, spans []*engineSpan) []*engineSpan {
+	var merged []*engineSpan
+	var prev *engineSpan
+	for _, r := range spans {
+		if prev != nil && prev.entity == r.entity && allSpaces(orig[prev.end:r.start]) {
+			merged = merged[:len(merged)-1]
+			r.start = prev.start
+		}
+		merged = append(merged, r)
+		prev = r
+	}
+	return merged
+}
+
+func operateReverse(text string, spans []*engineSpan, operators map[string]Operator, fallback Operator) (string, error) {
+	orig := []rune(text)
+	last := len(orig)
+	ordered := slices.Clone(spans)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		if ordered[i].start != ordered[j].start {
+			return ordered[i].start > ordered[j].start
+		}
+		return ordered[i].end > ordered[j].end
+	})
+
+	type edit struct {
+		repl       string
+		start, end int
+	}
+	edits := make([]edit, 0, len(ordered))
+	total := len(orig)
+	for _, s := range ordered {
+		op, ok := operators[s.entity]
+		if !ok {
+			if op, ok = operators["DEFAULT"]; !ok {
+				op = fallback
+			}
+		}
+		repl, err := op(s.entity, string(orig[s.start:s.end]))
+		if err != nil {
+			return "", err
+		}
+		endIdx := min(s.end, last)
+		last = s.start
+		edits = append(edits, edit{start: s.start, end: endIdx, repl: repl})
+		total += utf8.RuneCountInString(repl) - (endIdx - s.start)
+	}
+
+	out := make([]rune, 0, total)
+	prev := 0
+	for _, e := range slices.Backward(edits) {
+		out = append(out, orig[prev:e.start]...)
+		out = append(out, []rune(e.repl)...)
+		prev = e.end
+	}
+	out = append(out, orig[prev:]...)
+	return string(out), nil
+}
+
+func intersects(a, b *engineSpan) int {
+	if a.end < b.start || b.end < a.start {
+		return 0
+	}
+	return min(a.end, b.end) - max(a.start, b.start)
+}
+
+func hasConflict(a, b *engineSpan) bool {
+	if a.start == b.start && a.end == b.end {
+		return a.score <= b.score
+	}
+	return b.start <= a.start && b.end >= a.end
+}
+
+func allSpaces(rs []rune) bool {
+	return len(rs) > 0 && !slices.ContainsFunc(rs, func(c rune) bool { return c != ' ' })
+}
+
+func removePtr(spans []*engineSpan, target *engineSpan) []*engineSpan {
+	if i := slices.Index(spans, target); i >= 0 {
+		return slices.Delete(spans, i, i+1)
+	}
+	return spans
+}
