@@ -1,0 +1,522 @@
+package presidio
+
+import (
+	"bytes"
+	"cmp"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/dlclark/regexp2"
+	"go.yaml.in/yaml/v3"
+)
+
+const (
+	contextPrefixCount   = 2
+	contextSuffixCount   = 1
+	contextBoost         = 0.35
+	contextMinScore      = 0.4
+	regexTimeout         = 60 * time.Second
+	pythonIgnoreCase     = 2
+	pythonMultiline      = 8
+	pythonDotAll         = 16
+	pythonUnicode        = 32
+	pythonKnownRegexBits = pythonIgnoreCase | pythonMultiline | pythonDotAll | pythonUnicode
+)
+
+//go:embed recognizers.json
+var predefinedJSON []byte
+
+// Result is one detected entity; Start and End count runes, as Presidio counts code points.
+type Result struct {
+	Entity string  `json:"entity_type"`
+	Start  int     `json:"start"`
+	End    int     `json:"end"`
+	Score  float64 `json:"score"`
+}
+
+type patternDef struct {
+	Name  string  `json:"name" yaml:"name"`
+	Regex string  `json:"regex" yaml:"regex"`
+	Score float64 `json:"score" yaml:"score"`
+}
+
+type predefinedSet struct {
+	Recognizers map[string]struct {
+		Entity           string       `json:"entity"`
+		Language         string       `json:"language"`
+		Patterns         []patternDef `json:"patterns"`
+		Context          []string     `json:"context"`
+		Custom           bool         `json:"custom"`
+		ReplacementPairs [][2]string  `json:"replacement_pairs"`
+	} `json:"recognizers"`
+	Others map[string][]string `json:"others"`
+	Tables struct {
+		IbanPerCountry               map[string]string   `json:"iban_per_country"`
+		InVehicleTwoFactorPrefix     []string            `json:"in_vehicle_two_factor_prefix"`
+		InVehicleDistricts           map[string][]string `json:"in_vehicle_districts"`
+		InVehicleDiplomaticCodes     []string            `json:"in_vehicle_diplomatic_codes"`
+		InVehicleForeignMissionCodes []int               `json:"in_vehicle_foreign_mission_codes"`
+	} `json:"tables"`
+	StopWords map[string][]string `json:"stop_words"`
+	stops     map[string]map[string]bool
+	ibanRegex map[string]*regexp2.Regexp
+}
+
+var predefined = func() *predefinedSet {
+	p := &predefinedSet{stops: map[string]map[string]bool{}, ibanRegex: map[string]*regexp2.Regexp{}}
+	if err := json.Unmarshal(predefinedJSON, p); err != nil {
+		panic(err)
+	}
+	for lang, words := range p.StopWords {
+		p.stops[lang] = map[string]bool{}
+		for _, w := range words {
+			p.stops[lang][w] = true
+		}
+	}
+	for cc, rx := range p.Tables.IbanPerCountry {
+		p.ibanRegex[cc] = regexp2.MustCompile(`\A(?:`+rx+`)`, regexp2.Multiline|regexp2.Singleline)
+	}
+	return p
+}()
+
+func ibanFormat(s string) bool {
+	re := predefined.ibanRegex[s[:min(2, len(s))]]
+	if re == nil {
+		return false
+	}
+	ok, err := re.MatchString(s)
+	return err == nil && ok
+}
+
+type languageConf struct {
+	Language string   `yaml:"language"`
+	Context  []string `yaml:"context"`
+}
+
+func (l *languageConf) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		l.Language = n.Value
+		return nil
+	}
+	type raw languageConf
+	return n.Decode((*raw)(l))
+}
+
+type recognizerConf struct {
+	Name               string             `yaml:"name"`
+	ClassName          string             `yaml:"class_name"`
+	Type               string             `yaml:"type"`
+	Enabled            *bool              `yaml:"enabled"`
+	SupportedLanguages []languageConf     `yaml:"supported_languages"`
+	SupportedLanguage  string             `yaml:"supported_language"`
+	SupportedEntity    string             `yaml:"supported_entity"`
+	SupportedEntities  []string           `yaml:"supported_entities"`
+	Patterns           []patternDef       `yaml:"patterns"`
+	Context            []string           `yaml:"context"`
+	ScoreThresholds    map[string]float64 `yaml:"score_thresholds"`
+	SupportedRegions   []string           `yaml:"supported_regions"`
+	Leniency           *int               `yaml:"leniency"`
+	EntityMapping      map[string]string  `yaml:"entity_mapping"`
+}
+
+type localPattern struct {
+	re    *regexp2.Regexp
+	score float64
+}
+
+type localRecognizer struct {
+	class, entity, language string
+	patterns                []localPattern
+	context                 []string
+	replacementPairs        [][2]string
+	thresholds              map[string]float64
+	checks                  checks
+	phone                   *phoneConf
+}
+
+// Options configures an Analyzer; a nil Registry runs every predefined recognizer, empty Entities means all.
+type Options struct {
+	Languages      []string
+	Entities       []string
+	ScoreThreshold float64
+	Registry       []byte
+}
+
+// Analyzer runs Presidio's pattern recognizers and its phone recognizer in process.
+type Analyzer struct {
+	byLanguage map[string][]*localRecognizer
+	unported   map[string]map[string]bool
+	threshold  float64
+	entities   []string
+}
+
+func NewAnalyzer(o Options) (*Analyzer, error) {
+	var registry struct {
+		SupportedLanguages []string         `yaml:"supported_languages"`
+		GlobalRegexFlags   *int             `yaml:"global_regex_flags"`
+		Recognizers        []recognizerConf `yaml:"recognizers"`
+	}
+	if o.Registry == nil {
+		for _, name := range slices.Sorted(maps.Keys(predefined.Recognizers)) {
+			registry.Recognizers = append(registry.Recognizers, recognizerConf{Name: name, SupportedLanguage: predefined.Recognizers[name].Language})
+		}
+		registry.Recognizers = append(registry.Recognizers, recognizerConf{Name: "PhoneRecognizer"})
+	} else {
+		dec := yaml.NewDecoder(bytes.NewReader(o.Registry))
+		dec.KnownFields(true)
+		if err := dec.Decode(&registry); err != nil && !errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("registry: %w", err)
+		}
+	}
+	languages := orSlice(o.Languages, registry.SupportedLanguages, []string{"en"})
+	flags := *cmp.Or(registry.GlobalRegexFlags, new(26))
+	if flags&^pythonKnownRegexBits != 0 {
+		return nil, fmt.Errorf("global_regex_flags %d sets flags without a Go mapping", flags)
+	}
+	options := regexp2.None
+	for bit, opt := range map[int]regexp2.RegexOptions{pythonIgnoreCase: regexp2.IgnoreCase, pythonMultiline: regexp2.Multiline, pythonDotAll: regexp2.Singleline} {
+		if flags&bit != 0 {
+			options |= opt
+		}
+	}
+
+	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.ScoreThreshold, entities: o.Entities}
+	for _, conf := range registry.Recognizers {
+		if conf.Enabled != nil && !*conf.Enabled {
+			continue
+		}
+		class := cmp.Or(conf.ClassName, conf.Name)
+		def, known := predefined.Recognizers[class]
+		_, ported := recognizerChecks[class]
+		custom := conf.Type == "custom" || conf.Type == "" && (len(conf.Patterns) > 0 || !known && predefined.Others[class] == nil)
+		for _, lang := range recognizerLanguages(conf, languages) {
+			if !slices.Contains(languages, lang.Language) {
+				continue
+			}
+			r := &localRecognizer{class: class, language: lang.Language, thresholds: conf.ScoreThresholds}
+			patterns, context := conf.Patterns, lang.Context
+			switch {
+			case custom:
+				r.class = "PatternRecognizer"
+				r.entity = cmp.Or(conf.SupportedEntity, first(conf.SupportedEntities))
+			case known && (!def.Custom || ported):
+				r.entity = cmp.Or(conf.SupportedEntity, def.Entity)
+				r.replacementPairs, r.checks = def.ReplacementPairs, recognizerChecks[class]
+				patterns = orSlice(patterns, def.Patterns)
+				context = orSlice(context, def.Context)
+			case class == "PhoneRecognizer" && *cmp.Or(conf.Leniency, new(1)) <= 1:
+				r.entity = cmp.Or(conf.SupportedEntity, "PHONE_NUMBER")
+				r.phone = &phoneConf{regions: orSlice(conf.SupportedRegions, phoneRegions), leniency: *cmp.Or(conf.Leniency, new(1))}
+				context = orSlice(context, phoneContext)
+			default:
+				claimed := orSlice(slices.Collect(maps.Values(conf.EntityMapping)), predefined.Others[class], predefined.Others["SpacyRecognizer"])
+				if known {
+					claimed = append(slices.Clone(claimed), cmp.Or(conf.SupportedEntity, def.Entity))
+				}
+				for _, e := range claimed {
+					if a.unported[lang.Language] == nil {
+						a.unported[lang.Language] = map[string]bool{}
+					}
+					a.unported[lang.Language][e] = true
+				}
+				continue
+			}
+			r.context = context
+			for _, p := range patterns {
+				re, err := regexp2.Compile(p.Regex, options)
+				if err != nil {
+					return nil, fmt.Errorf("%s pattern %q: %w", class, p.Name, err)
+				}
+				re.MatchTimeout = regexTimeout
+				r.patterns = append(r.patterns, localPattern{re: re, score: p.Score})
+			}
+			a.byLanguage[lang.Language] = append(a.byLanguage[lang.Language], r)
+		}
+	}
+	return a, nil
+}
+
+func recognizerLanguages(conf recognizerConf, languages []string) []languageConf {
+	if conf.SupportedLanguage != "" {
+		return []languageConf{{Language: conf.SupportedLanguage, Context: conf.Context}}
+	}
+	if len(conf.SupportedLanguages) == 0 {
+		out := make([]languageConf, len(languages))
+		for i, lang := range languages {
+			out[i] = languageConf{Language: lang, Context: conf.Context}
+		}
+		return out
+	}
+	return conf.SupportedLanguages
+}
+
+// Entities lists the entity types the analyzer fully serves in language, leaving out those a registry NER claims.
+func (a *Analyzer) Entities(language string) []string {
+	var out []string
+	for _, r := range a.byLanguage[language] {
+		if !a.unported[language][r.entity] {
+			out = append(out, r.entity)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func (a *Analyzer) Analyze(text, language string) ([]Result, error) {
+	entities := orSlice(a.entities, a.Entities(language))
+	var results []Result
+	var tokens []token
+	for _, r := range a.byLanguage[language] {
+		if !slices.Contains(entities, r.entity) {
+			continue
+		}
+		found, err := r.analyze(text)
+		if err != nil {
+			return nil, err
+		}
+		for _, res := range found {
+			if len(r.context) > 0 {
+				if tokens == nil {
+					tokens = tokenize(text, language)
+				}
+				if supportiveContext(tokens, res.Start, r.context) {
+					res.Score = min(max(res.Score+contextBoost, contextMinScore), 1)
+				}
+			}
+			threshold, ok := r.thresholds[res.Entity]
+			if !ok {
+				if threshold, ok = r.thresholds["default"]; !ok {
+					threshold = a.threshold
+				}
+			}
+			if res.Score >= threshold {
+				results = append(results, res)
+			}
+		}
+	}
+	return Merge(results), nil
+}
+
+func (r *localRecognizer) analyze(text string) ([]Result, error) {
+	if r.phone != nil {
+		return r.phoneResults(text), nil
+	}
+	var out []Result
+	for _, p := range r.patterns {
+		m, err := p.re.FindStringMatch(text)
+		for ; m != nil && err == nil; m, err = p.re.FindNextMatch(m) {
+			if r.class == "IbanRecognizer" {
+				if res, ok := r.ibanResult(m, p.score); ok {
+					out = append(out, res)
+				}
+				continue
+			}
+			if res, ok := r.score(m.String(), m.Index, m.Index+m.Length, p.score); ok {
+				out = append(out, res)
+			}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", r.class, err)
+		}
+	}
+	if r.class == "IbanRecognizer" {
+		return out, nil
+	}
+	return Merge(out), nil
+}
+
+func (r *localRecognizer) ibanResult(m *regexp2.Match, base float64) (Result, bool) {
+	groups := m.Groups()
+	runes := []rune(m.String())
+	for g := len(groups) - 1; g >= 1; g-- {
+		end := m.Index + m.Length
+		if c := groups[g].Captures; len(c) > 0 && c[len(c)-1].Index+c[len(c)-1].Length > 0 {
+			end = c[len(c)-1].Index + c[len(c)-1].Length
+		}
+		if end <= m.Index {
+			continue
+		}
+		span := string(runes[:min(end-m.Index, len(runes))])
+		score := base
+		switch r.checks.validate(r, span) {
+		case valid:
+			score = 1
+		case invalid:
+			score = 0
+		}
+		if score > 0 {
+			return Result{Entity: r.entity, Start: m.Index, End: end, Score: score}, true
+		}
+	}
+	return Result{}, false
+}
+
+func (r *localRecognizer) score(span string, start, end int, score float64) (Result, bool) {
+	if span == "" {
+		return Result{}, false
+	}
+	if r.checks.validate != nil {
+		switch r.checks.validate(r, span) {
+		case valid:
+			score = 1
+		case invalid:
+			score = 0
+		}
+	}
+	if r.checks.invalidate != nil && r.checks.invalidate(r, span) {
+		score = 0
+	}
+	return Result{Entity: r.entity, Start: start, End: end, Score: score}, score > 0
+}
+
+// Merge follows Presidio's remove_duplicates: it drops zero scores and spans inside a same-entity span.
+func Merge(results ...[]Result) []Result {
+	all := slices.Concat(results...)
+	slices.SortStableFunc(all, func(a, b Result) int {
+		switch {
+		case a.Score != b.Score:
+			return cmp.Compare(b.Score, a.Score)
+		case a.Start != b.Start:
+			return a.Start - b.Start
+		}
+		return (b.End - b.Start) - (a.End - a.Start)
+	})
+	var kept []Result
+	for _, r := range all {
+		if r.Score == 0 || slices.ContainsFunc(kept, func(k Result) bool {
+			return r.Entity == k.Entity && r.Start >= k.Start && r.End <= k.End
+		}) {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	return kept
+}
+
+type token struct {
+	start   int
+	end     int
+	lower   string
+	keyword bool
+}
+
+func tokenize(text, language string) []token {
+	runes := []rune(text)
+	stops := predefined.stops[language]
+	var tokens []token
+	add := func(start, end int) {
+		lower := strings.ToLower(string(runes[start:end]))
+		punct := !strings.ContainsFunc(lower, func(c rune) bool { return !unicode.IsPunct(c) })
+		tokens = append(tokens, token{start: start, end: end, lower: lower, keyword: !punct && !stops[lower] && lower != "be" && !strings.Contains(lower, ":")})
+	}
+	for i := 0; i < len(runes); {
+		j := i
+		for j < len(runes) && unicode.IsSpace(runes[j]) {
+			j++
+		}
+		if j > i {
+			if i > 0 && runes[i] == ' ' {
+				i++
+			}
+			if j > i {
+				add(i, j)
+			}
+			i = j
+			continue
+		}
+		for j < len(runes) && !unicode.IsSpace(runes[j]) {
+			j++
+		}
+		chunk := string(runes[i:j])
+		if strings.Contains(chunk, "@") || strings.Contains(chunk, "://") || strings.HasPrefix(strings.ToLower(chunk), "www.") {
+			k := j
+			for k > i && strings.ContainsRune(`.,;:!?)]}"'`, runes[k-1]) {
+				k--
+			}
+			add(i, k)
+			for ; k < j; k++ {
+				add(k, k+1)
+			}
+			i = j
+			continue
+		}
+		for k := i; k < j; {
+			e := k
+			for e < j && (wordRune(runes[e]) || e > k && e+1 < j && joins(runes[e-1], runes[e], runes[e+1])) {
+				e++
+			}
+			if e == k {
+				e++
+			}
+			add(k, e)
+			k = e
+		}
+		i = j
+	}
+	return tokens
+}
+
+func wordRune(c rune) bool {
+	return unicode.IsLetter(c) || unicode.IsDigit(c) || unicode.IsMark(c) || c == '_' || !unicode.IsPunct(c) && !unicode.IsSymbol(c)
+}
+
+func joins(before, c, after rune) bool {
+	alnum := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	switch c {
+	case '.', ',', ':':
+		return alnum(before) && alnum(after)
+	case '/':
+		return unicode.IsDigit(before) && unicode.IsDigit(after)
+	}
+	return false
+}
+
+func supportiveContext(tokens []token, start int, context []string) bool {
+	idx := slices.IndexFunc(tokens, func(t token) bool { return t.start == start || start < t.end })
+	if idx < 0 {
+		return false
+	}
+	var words []string
+	for _, step := range [...]struct{ dir, n int }{{-1, contextPrefixCount + 1}, {1, contextSuffixCount + 1}} {
+		for i, left := idx, step.n; i >= 0 && i < len(tokens) && left > 0; i += step.dir {
+			if step.dir < 0 && i < idx && slices.Contains([]string{".", "!", "?"}, tokens[i].lower) {
+				break
+			}
+			if tokens[i].keyword {
+				words = append(words, tokens[i].lower)
+				left--
+			}
+		}
+	}
+	for _, c := range context {
+		c = strings.ToLower(c)
+		if slices.ContainsFunc(words, func(w string) bool { return strings.Contains(w, c) }) {
+			return true
+		}
+	}
+	return false
+}
+
+func first(s []string) string {
+	if len(s) == 0 {
+		return ""
+	}
+	return s[0]
+}
+
+func orSlice[T any](values ...[]T) []T {
+	for _, v := range values {
+		if len(v) > 0 {
+			return v
+		}
+	}
+	return nil
+}
