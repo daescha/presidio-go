@@ -1,9 +1,9 @@
-package presidio
+package analyzer
 
 import (
 	"bytes"
 	"cmp"
-	_ "embed"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +16,8 @@ import (
 
 	"github.com/dlclark/regexp2"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/daescha/presidio-go/recognizers"
 )
 
 const (
@@ -31,16 +33,8 @@ const (
 	pythonKnownRegexBits = pythonIgnoreCase | pythonMultiline | pythonDotAll | pythonUnicode
 )
 
-//go:embed recognizers.json
-var predefinedJSON []byte
-
-// Result is one detected entity; Start and End count runes, as Presidio counts code points.
-type Result struct {
-	Entity string  `json:"entity_type"`
-	Start  int     `json:"start"`
-	End    int     `json:"end"`
-	Score  float64 `json:"score"`
-}
+// Result is one detected entity.
+type Result = recognizers.Result
 
 type patternDef struct {
 	Name  string  `json:"name" yaml:"name"`
@@ -72,7 +66,7 @@ type predefinedSet struct {
 
 var predefined = func() *predefinedSet {
 	p := &predefinedSet{stops: map[string]map[string]bool{}, ibanRegex: map[string]*regexp2.Regexp{}}
-	if err := json.Unmarshal(predefinedJSON, p); err != nil {
+	if err := json.Unmarshal(recognizers.JSON, p); err != nil {
 		panic(err)
 	}
 	for lang, words := range p.StopWords {
@@ -142,13 +136,28 @@ type localRecognizer struct {
 	phone                   *phoneConf
 }
 
-// Options configures an Analyzer; a nil Registry runs every predefined recognizer, empty Entities means all.
-type Options struct {
-	Languages      []string
-	Entities       []string
-	ScoreThreshold float64
-	Registry       []byte
+type options struct {
+	languages, entities []string
+	threshold           float64
+	registry            []byte
 }
+
+// Option configures New.
+type Option func(*options)
+
+// WithLanguages sets the languages to load; it defaults to the registry's supported_languages, else "en".
+func WithLanguages(languages ...string) Option { return func(o *options) { o.languages = languages } }
+
+// WithEntities limits Analyze to these entity types; none means every served entity.
+func WithEntities(entities ...string) Option { return func(o *options) { o.entities = entities } }
+
+// WithScoreThreshold drops results scoring below threshold unless a recognizer sets its own.
+func WithScoreThreshold(threshold float64) Option {
+	return func(o *options) { o.threshold = threshold }
+}
+
+// WithRegistry takes a Presidio recognizer-registry YAML; without it every predefined recognizer runs.
+func WithRegistry(registry []byte) Option { return func(o *options) { o.registry = registry } }
 
 // Analyzer runs Presidio's pattern recognizers and its phone recognizer in process.
 type Analyzer struct {
@@ -158,25 +167,29 @@ type Analyzer struct {
 	entities   []string
 }
 
-func NewAnalyzer(o Options) (*Analyzer, error) {
+func New(opts ...Option) (*Analyzer, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	var registry struct {
 		SupportedLanguages []string         `yaml:"supported_languages"`
 		GlobalRegexFlags   *int             `yaml:"global_regex_flags"`
 		Recognizers        []recognizerConf `yaml:"recognizers"`
 	}
-	if o.Registry == nil {
+	if o.registry == nil {
 		for _, name := range slices.Sorted(maps.Keys(predefined.Recognizers)) {
 			registry.Recognizers = append(registry.Recognizers, recognizerConf{Name: name, SupportedLanguage: predefined.Recognizers[name].Language})
 		}
 		registry.Recognizers = append(registry.Recognizers, recognizerConf{Name: "PhoneRecognizer"})
 	} else {
-		dec := yaml.NewDecoder(bytes.NewReader(o.Registry))
+		dec := yaml.NewDecoder(bytes.NewReader(o.registry))
 		dec.KnownFields(true)
 		if err := dec.Decode(&registry); err != nil && !errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("registry: %w", err)
 		}
 	}
-	languages := orSlice(o.Languages, registry.SupportedLanguages, []string{"en"})
+	languages := orSlice(o.languages, registry.SupportedLanguages, []string{"en"})
 	flags := *cmp.Or(registry.GlobalRegexFlags, new(26))
 	if flags&^pythonKnownRegexBits != 0 {
 		return nil, fmt.Errorf("global_regex_flags %d sets flags without a Go mapping", flags)
@@ -188,7 +201,7 @@ func NewAnalyzer(o Options) (*Analyzer, error) {
 		}
 	}
 
-	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.ScoreThreshold, entities: o.Entities}
+	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, entities: o.entities}
 	for _, conf := range registry.Recognizers {
 		if conf.Enabled != nil && !*conf.Enabled {
 			continue
@@ -270,13 +283,17 @@ func (a *Analyzer) Entities(language string) []string {
 	return slices.Compact(out)
 }
 
-func (a *Analyzer) Analyze(text, language string) ([]Result, error) {
+// Analyze runs the recognizers for language over text and stops early when ctx ends.
+func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result, error) {
 	entities := orSlice(a.entities, a.Entities(language))
 	var results []Result
 	var tokens []token
 	for _, r := range a.byLanguage[language] {
 		if !slices.Contains(entities, r.entity) {
 			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		found, err := r.analyze(text)
 		if err != nil {
@@ -302,7 +319,7 @@ func (a *Analyzer) Analyze(text, language string) ([]Result, error) {
 			}
 		}
 	}
-	return Merge(results), nil
+	return recognizers.Merge(results), nil
 }
 
 func (r *localRecognizer) analyze(text string) ([]Result, error) {
@@ -330,7 +347,7 @@ func (r *localRecognizer) analyze(text string) ([]Result, error) {
 	if r.class == "IbanRecognizer" {
 		return out, nil
 	}
-	return Merge(out), nil
+	return recognizers.Merge(out), nil
 }
 
 func (r *localRecognizer) ibanResult(m *regexp2.Match, base float64) (Result, bool) {
@@ -375,30 +392,6 @@ func (r *localRecognizer) score(span string, start, end int, score float64) (Res
 		score = 0
 	}
 	return Result{Entity: r.entity, Start: start, End: end, Score: score}, score > 0
-}
-
-// Merge follows Presidio's remove_duplicates: it drops zero scores and spans inside a same-entity span.
-func Merge(results ...[]Result) []Result {
-	all := slices.Concat(results...)
-	slices.SortStableFunc(all, func(a, b Result) int {
-		switch {
-		case a.Score != b.Score:
-			return cmp.Compare(b.Score, a.Score)
-		case a.Start != b.Start:
-			return a.Start - b.Start
-		}
-		return (b.End - b.Start) - (a.End - a.Start)
-	})
-	var kept []Result
-	for _, r := range all {
-		if r.Score == 0 || slices.ContainsFunc(kept, func(k Result) bool {
-			return r.Entity == k.Entity && r.Start >= k.Start && r.End <= k.End
-		}) {
-			continue
-		}
-		kept = append(kept, r)
-	}
-	return kept
 }
 
 type token struct {

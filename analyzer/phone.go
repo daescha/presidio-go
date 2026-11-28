@@ -1,9 +1,11 @@
-package presidio
+package analyzer
 
 import (
 	"unicode/utf8"
 
 	"github.com/nyaruka/phonenumbers/v2"
+
+	"github.com/daescha/presidio-go/recognizers"
 )
 
 const (
@@ -31,5 +33,5 @@ func (r *localRecognizer) phoneResults(text string) []Result {
 			out = append(out, Result{Entity: r.entity, Start: start, End: end, Score: phoneScore})
 		}
 	}
-	return Merge(out)
+	return recognizers.Merge(out)
 }

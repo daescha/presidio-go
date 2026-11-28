@@ -6,7 +6,7 @@ hashes or redacts it, in process and without Python.
 
 ## Parity with Presidio
 
-- `recognizers.json` holds the patterns, context words and lookup tables of Presidio's predefined recognizers,
+- `recognizers/recognizers.json` holds the patterns, context words and lookup tables of Presidio's predefined recognizers,
   generated from a pinned Presidio release.
 - Each recognizer's checksum validation (Luhn, IBAN, national ID check digits and others) is ported to Go.
 - Context enhancement follows Presidio's `LemmaContextAwareEnhancer` with a tokenizer that approximates spaCy's.
@@ -25,25 +25,28 @@ The analyzer compiles them with [dlclark/regexp2](https://github.com/dlclark/reg
 ## Usage
 
 ```go
-import presidio "github.com/daescha/presidio-go"
+import (
+	"github.com/daescha/presidio-go/analyzer"
+	"github.com/daescha/presidio-go/anonymizer"
+)
 
-a, err := presidio.NewAnalyzer(presidio.Options{Languages: []string{"en"}, ScoreThreshold: 0.4})
+a, err := analyzer.New(analyzer.WithLanguages("en"), analyzer.WithScoreThreshold(0.4))
 if err != nil {
 	return err
 }
-results, err := a.Analyze("Call 212-555-0123 or mail jane@example.com", "en")
+results, err := a.Analyze(ctx, "Call 212-555-0123 or mail jane@example.com", "en")
 if err != nil {
 	return err
 }
-text, err := presidio.Anonymize("Call 212-555-0123 or mail jane@example.com", results, map[string]presidio.Operator{
-	"PHONE_NUMBER": presidio.Mask('*', 8, true),
-	"DEFAULT":      presidio.Replace(""), // "<EMAIL_ADDRESS>"
+text, err := anonymizer.Anonymize("Call 212-555-0123 or mail jane@example.com", results, map[string]anonymizer.Operator{
+	"PHONE_NUMBER": anonymizer.Mask('*', 8, true),
+	"DEFAULT":      anonymizer.Replace(""), // "<EMAIL_ADDRESS>"
 })
 ```
 
-- `Options.Registry` takes a Presidio recognizer-registry YAML (`recognizer_registry.yaml`), including custom
+- `analyzer.WithRegistry` takes a Presidio recognizer-registry YAML (`recognizer_registry.yaml`), including custom
   pattern recognizers, per-language context and `score_thresholds`. Without it, every predefined recognizer runs.
-- `Options.Entities` limits the entity types; `Analyzer.Entities(language)` lists those the analyzer serves.
+- `analyzer.WithEntities` limits the entity types; `Analyzer.Entities(language)` lists those the analyzer serves.
 - Built-in operators: `Replace`, `Mask`, `Hash` (SHA-256) and `Redact`. Any `func(entity, text string) (string, error)`
   is an `Operator` too. `"DEFAULT"` applies to entity types without their own operator.
 - `Deanonymize` applies operators to given spans without conflict resolution, as Presidio's `DeanonymizeEngine` does.
@@ -54,8 +57,8 @@ Named-entity recognition (PERSON, LOCATION, ORGANIZATION from spaCy, GLiNER or t
 Bring your own results and merge them before anonymizing:
 
 ```go
-merged := presidio.Merge(results, nerResults)
-text, err := presidio.Anonymize(input, merged, operators)
+merged := recognizers.Merge(results, nerResults)
+text, err := anonymizer.Anonymize(input, merged, operators)
 ```
 
 `Merge` follows Presidio's `remove_duplicates`. A registry entry for an NER recognizer keeps its entities out of
@@ -66,7 +69,7 @@ text, err := presidio.Anonymize(input, merged, operators)
 ```sh
 python -m venv .venv && . .venv/bin/activate
 pip install -r tools/gen/requirements.txt
-python tools/gen/gen_recognizers.py recognizers.json
+python tools/gen/gen_recognizers.py recognizers/recognizers.json
 go test ./...
 ```
 

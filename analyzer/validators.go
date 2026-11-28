@@ -1,4 +1,4 @@
-package presidio
+package analyzer
 
 import (
 	"bytes"

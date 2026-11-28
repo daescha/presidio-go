@@ -1,4 +1,4 @@
-package presidio
+package anonymizer
 
 import (
 	"crypto/sha256"
@@ -6,7 +6,12 @@ import (
 	"slices"
 	"sort"
 	"unicode/utf8"
+
+	"github.com/daescha/presidio-go/recognizers"
 )
+
+// Result is one detected entity.
+type Result = recognizers.Result
 
 // Operator returns the replacement for one span; an error aborts the whole call.
 type Operator func(entity, text string) (string, error)

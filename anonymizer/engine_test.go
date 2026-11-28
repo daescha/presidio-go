@@ -1,4 +1,4 @@
-package presidio
+package anonymizer
 
 import (
 	"crypto/sha256"
@@ -20,7 +20,7 @@ var (
 )
 
 func TestEnginePresidioParity(t *testing.T) {
-	raw, err := os.ReadFile("testdata/anonymize_golden.json")
+	raw, err := os.ReadFile("../testdata/anonymize_golden.json")
 	require.NoError(t, err)
 	type golden struct {
 		Name, Text, Expected string

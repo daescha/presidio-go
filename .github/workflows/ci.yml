@@ -33,4 +33,4 @@ jobs:
           python-version: "3.14"
       - run: pip install -r tools/gen/requirements.txt
       - run: python tools/gen/gen_recognizers.py "$RUNNER_TEMP/recognizers.json"
-      - run: diff -u recognizers.json "$RUNNER_TEMP/recognizers.json"
+      - run: diff -u recognizers/recognizers.json "$RUNNER_TEMP/recognizers.json"
