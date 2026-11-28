@@ -289,3 +289,51 @@ func BenchmarkAnalyzer(b *testing.B) {
 	}
 	b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N)/float64(words)*50, "ms/50words")
 }
+
+type fakeNER struct {
+	results []Result
+	err     error
+}
+
+func (f fakeNER) Entities(language string) []string {
+	if language != "en" {
+		return nil
+	}
+	return []string{"PERSON", "LOCATION"}
+}
+
+func (f fakeNER) Context(string) []string { return []string{"mister"} }
+
+func (f fakeNER) Analyze(_ context.Context, _, _ string) ([]Result, error) { return f.results, f.err }
+
+func TestWithRecognizers(t *testing.T) {
+	text := "mister Anna Smith lives in Paris, mail anna@example.com"
+	ner := fakeNER{results: []Result{
+		{Entity: "PERSON", Start: 7, End: 17, Score: 0.3},
+		{Entity: "PERSON", Start: 7, End: 11, Score: 0.2},
+		{Entity: "LOCATION", Start: 27, End: 32, Score: 0.3},
+	}}
+	a, err := New(WithScoreThreshold(0.5), WithEntities("PERSON", "LOCATION", "EMAIL_ADDRESS"), WithRecognizers(ner))
+	require.NoError(t, err)
+	require.Contains(t, a.Entities("en"), "PERSON")
+	require.NotContains(t, a.Entities("de"), "PERSON")
+	got, err := a.Analyze(context.Background(), text, "en")
+	require.NoError(t, err)
+	got[1].Score = math.Round(got[1].Score*100) / 100
+	require.Equal(t, []Result{
+		{Entity: "EMAIL_ADDRESS", Start: 39, End: 55, Score: 1},
+		{Entity: "PERSON", Start: 7, End: 17, Score: 0.65},
+	}, got, "context boosts the full name, the threshold drops LOCATION and merge drops the inner span")
+
+	a, err = New(WithEntities("LOCATION"), WithRecognizers(ner))
+	require.NoError(t, err)
+	got, err = a.Analyze(context.Background(), text, "en")
+	require.NoError(t, err)
+	require.Equal(t, []Result{{Entity: "LOCATION", Start: 27, End: 32, Score: 0.3}}, got)
+
+	boom := fakeNER{err: context.DeadlineExceeded}
+	a, err = New(WithRecognizers(boom))
+	require.NoError(t, err)
+	_, err = a.Analyze(context.Background(), text, "en")
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+}

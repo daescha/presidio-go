@@ -140,6 +140,7 @@ type options struct {
 	languages, entities []string
 	threshold           float64
 	registry            []byte
+	external            []Recognizer
 }
 
 // Option configures New.
@@ -159,12 +160,27 @@ func WithScoreThreshold(threshold float64) Option {
 // WithRegistry takes a Presidio recognizer-registry YAML; without it every predefined recognizer runs.
 func WithRegistry(registry []byte) Option { return func(o *options) { o.registry = registry } }
 
+// Recognizer is an external recognizer, such as an NER model; its results take the built-ins' context, threshold and merge path.
+type Recognizer interface {
+	// Entities lists the entity types served in language; none skips the language.
+	Entities(language string) []string
+	// Context lists words near a result that raise its score, as a Presidio recognizer's context does.
+	Context(language string) []string
+	Analyze(ctx context.Context, text, language string) ([]Result, error)
+}
+
+// WithRecognizers adds external recognizers that run after the built-in ones.
+func WithRecognizers(recognizers ...Recognizer) Option {
+	return func(o *options) { o.external = append(o.external, recognizers...) }
+}
+
 // Analyzer runs Presidio's pattern recognizers and its phone recognizer in process.
 type Analyzer struct {
 	byLanguage map[string][]*localRecognizer
 	unported   map[string]map[string]bool
 	threshold  float64
 	entities   []string
+	external   []Recognizer
 }
 
 func New(opts ...Option) (*Analyzer, error) {
@@ -201,7 +217,7 @@ func New(opts ...Option) (*Analyzer, error) {
 		}
 	}
 
-	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, entities: o.entities}
+	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, entities: o.entities, external: o.external}
 	for _, conf := range registry.Recognizers {
 		if conf.Enabled != nil && !*conf.Enabled {
 			continue
@@ -279,6 +295,9 @@ func (a *Analyzer) Entities(language string) []string {
 			out = append(out, r.entity)
 		}
 	}
+	for _, x := range a.external {
+		out = append(out, x.Entities(language)...)
+	}
 	slices.Sort(out)
 	return slices.Compact(out)
 }
@@ -288,6 +307,30 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 	entities := orSlice(a.entities, a.Entities(language))
 	var results []Result
 	var tokens []token
+	add := func(found []Result, context []string, thresholds map[string]float64) {
+		for _, res := range found {
+			if !slices.Contains(entities, res.Entity) {
+				continue
+			}
+			if len(context) > 0 {
+				if tokens == nil {
+					tokens = tokenize(text, language)
+				}
+				if supportiveContext(tokens, res.Start, context) {
+					res.Score = min(max(res.Score+contextBoost, contextMinScore), 1)
+				}
+			}
+			threshold, ok := thresholds[res.Entity]
+			if !ok {
+				if threshold, ok = thresholds["default"]; !ok {
+					threshold = a.threshold
+				}
+			}
+			if res.Score >= threshold {
+				results = append(results, res)
+			}
+		}
+	}
 	for _, r := range a.byLanguage[language] {
 		if !slices.Contains(entities, r.entity) {
 			continue
@@ -299,25 +342,17 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 		if err != nil {
 			return nil, err
 		}
-		for _, res := range found {
-			if len(r.context) > 0 {
-				if tokens == nil {
-					tokens = tokenize(text, language)
-				}
-				if supportiveContext(tokens, res.Start, r.context) {
-					res.Score = min(max(res.Score+contextBoost, contextMinScore), 1)
-				}
-			}
-			threshold, ok := r.thresholds[res.Entity]
-			if !ok {
-				if threshold, ok = r.thresholds["default"]; !ok {
-					threshold = a.threshold
-				}
-			}
-			if res.Score >= threshold {
-				results = append(results, res)
-			}
+		add(found, r.context, r.thresholds)
+	}
+	for _, x := range a.external {
+		if !slices.ContainsFunc(x.Entities(language), func(e string) bool { return slices.Contains(entities, e) }) {
+			continue
 		}
+		found, err := x.Analyze(ctx, text, language)
+		if err != nil {
+			return nil, err
+		}
+		add(found, x.Context(language), nil)
 	}
 	return recognizers.Merge(results), nil
 }

@@ -55,13 +55,21 @@ text, err := anonymizer.Anonymize("Call 212-555-0123 or mail jane@example.com", 
 
 ## NER
 
-Named-entity recognition (PERSON, LOCATION, ORGANIZATION from spaCy, GLiNER or transformers) is out of scope.
-Bring your own results and merge them before anonymizing:
+The module ships no NER model. Plug one in (spaCy, GLiNER or transformers behind a service, say) by implementing
+`analyzer.Recognizer` and passing it to `analyzer.WithRecognizers`:
 
 ```go
-merged := recognizers.Merge(results, nerResults)
-text, err := anonymizer.Anonymize(input, merged, operators)
+type Recognizer interface {
+	Entities(language string) []string // e.g. PERSON, LOCATION, ORGANIZATION, NRP
+	Context(language string) []string  // words that boost a nearby result, or nil
+	Analyze(ctx context.Context, text, language string) ([]Result, error)
+}
+
+a, err := analyzer.New(analyzer.WithRecognizers(myNER))
 ```
+
+Its results go through the same entity filter, context enhancement, score threshold and merge as the built-ins, and
+`Analyzer.Entities` lists its entity types. Results from elsewhere can also be combined with `recognizers.Merge`.
 
 `Merge` follows Presidio's `remove_duplicates`. A registry entry for an NER recognizer keeps its entities out of
 `Analyzer.Entities`, so a caller sees which entities need an external model.
