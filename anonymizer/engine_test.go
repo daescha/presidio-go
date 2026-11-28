@@ -119,3 +119,36 @@ func BenchmarkAnonymize(b *testing.B) {
 		}
 	}
 }
+
+func TestEncryptDecryptPresidioParity(t *testing.T) {
+	raw, err := os.ReadFile("../testdata/crypto_golden.json")
+	require.NoError(t, err)
+	var cases []struct{ Key, Plain, Python, Go string }
+	require.NoError(t, json.Unmarshal(raw, &cases))
+	require.NotEmpty(t, cases)
+	for _, tc := range cases {
+		dec := Decrypt([]byte(tc.Key))
+		require.Equal(t, tc.Plain, must(dec("", tc.Python)), "python ciphertext, key %d bytes", len(tc.Key))
+		require.Equal(t, tc.Plain, must(dec("", tc.Go)), "go ciphertext, key %d bytes", len(tc.Key))
+		ct := must(Encrypt([]byte(tc.Key))("", tc.Plain))
+		require.NotEqual(t, ct, must(Encrypt([]byte(tc.Key))("", tc.Plain)), "random IV")
+		require.Equal(t, tc.Plain, must(dec("", ct)))
+	}
+
+	key := []byte(cases[0].Key)
+	text := "Anna pays"
+	results := []Result{{Entity: "PERSON", Start: 0, End: 4, Score: 0.85}}
+	enc, err := Anonymize(text, results, map[string]Operator{"PERSON": Encrypt(key)})
+	require.NoError(t, err)
+	results[0].End = len(enc) - len(" pays")
+	got, err := Deanonymize(enc, results, map[string]Operator{"PERSON": Decrypt(key)})
+	require.NoError(t, err)
+	require.Equal(t, text, got)
+
+	_, err = Encrypt([]byte("short"))("", "x")
+	require.Error(t, err)
+	_, err = Decrypt(key)("", "not base64!")
+	require.Error(t, err)
+	_, err = Decrypt(key)("", "AAAA")
+	require.Error(t, err)
+}

@@ -1,0 +1,74 @@
+[
+ {
+  "Key": "TEST-KEY-16bytes",
+  "Plain": "",
+  "Python": "hHCgE4wptjv2cND0B6YPD_l4XsL8gDM8apmBbYugWB0=",
+  "Go": "J6OuEKA11JWF6nctl_glrfLIXL_11vDyFffZY2235Lw="
+ },
+ {
+  "Key": "TEST-KEY-16bytes",
+  "Plain": "Anna",
+  "Python": "1aDUtcIqjJ7xCthPM1ecuS924J529qVP2VZ5PEMUYr0=",
+  "Go": "CoZIUKnkOdGFvSaEKrhazNZ2DzKdbdSH7LG5iJFhfK0="
+ },
+ {
+  "Key": "TEST-KEY-16bytes",
+  "Plain": "exactly16 bytes!",
+  "Python": "dX8jUnUTqT7yGe2L20mViSMpowitbwOGiPk6rmhWOJO8EUZllUibmvAKjRvTtFjC",
+  "Go": "tOBW3Qzey6-q3zNHTzNV9eZN2rEaJtFJ5SR9wYfVWpKyPzQPf5S_m7a7ykJsoJ5f"
+ },
+ {
+  "Key": "TEST-KEY-16bytes",
+  "Plain": "Zoë Müller, 東京 📞 +1 212 555 0123",
+  "Python": "tIrWiifmKuJPTw1lOzQC5a2JTUq-tU7eQxDuwj79hKy4FTeyqsQgHrVHdppWOIV1GS6xBKZ4YQ24mC2mbUfn0w==",
+  "Go": "x1TavgvvV-VnbaU_a3Omqeyt2vGxqTi7DaFFPyn6A0JzHupzajOFOnnDOT-RwnPIXlrcKkaxzdZ9V-UAnVv9kA=="
+ },
+ {
+  "Key": "TEST-KEY-24-bytes-ABCDEF",
+  "Plain": "",
+  "Python": "R6hIitlr-MuujLW0H_ziZ28d-uIUeC80D0Suvf156TE=",
+  "Go": "e3tzOQ9R4SFML47-KtauRB90rLITkt-JHw33DQUAhzM="
+ },
+ {
+  "Key": "TEST-KEY-24-bytes-ABCDEF",
+  "Plain": "Anna",
+  "Python": "VlwPRZdKjjQWa5crpXvYyfsCFfT6Lhc7O0VHtpsrNUU=",
+  "Go": "b6Pd05Wd_fSknyZw1h3FYlI-uGN0Low7ulWVQ6KJQFU="
+ },
+ {
+  "Key": "TEST-KEY-24-bytes-ABCDEF",
+  "Plain": "exactly16 bytes!",
+  "Python": "HwVVjvRhZF-yQ4CRyoN3K17DNi_9tLKYmlz6M25mV-uR_t_0k8A-iTuN0WjC55Z4",
+  "Go": "NjPERA8vv69o1Q7yZ7UfT32xJJRFzhycMBbeYHOqLbrmcIK4AG6xKHxRNjDDn5vI"
+ },
+ {
+  "Key": "TEST-KEY-24-bytes-ABCDEF",
+  "Plain": "Zoë Müller, 東京 📞 +1 212 555 0123",
+  "Python": "i_R_O5GCv-7O3JjuE3PdqsHQB9buIniRtTEtfhRyw1_mvBCk3Vjg_PBoLwNb9CJCluNKKGfZlKH2GYmYq19lbw==",
+  "Go": "T9S7x6BBJjlkEFlf8ajI_zSyEHrYQJCt__xDmPX6kyzfimZV_4m3XYXDYgexzX6OzP8n0XM21jU_k3CBg5yNtw=="
+ },
+ {
+  "Key": "TEST-KEY-32-bytes-ABCDEFGHIJKLMN",
+  "Plain": "",
+  "Python": "nbz0hPYK03q2JpOq1YVcK1vaBs9ciasAjEDaS-GRKiY=",
+  "Go": "A3dixDlbI9C2Wucto6uK5XpOwQhWnE_hapO0nG-ef5E="
+ },
+ {
+  "Key": "TEST-KEY-32-bytes-ABCDEFGHIJKLMN",
+  "Plain": "Anna",
+  "Python": "RnrSgEMN6VTF1_SIIO-k1U2FG1V3uH0MU8MAPcSlCik=",
+  "Go": "LG7oz5xbGR_59lCHZX-YorVLbTT8Wvq5eX6HlyYW-1s="
+ },
+ {
+  "Key": "TEST-KEY-32-bytes-ABCDEFGHIJKLMN",
+  "Plain": "exactly16 bytes!",
+  "Python": "6Ptm0aMXKbskX3morkPCMKjmhDgZ2IMhnwwBRsa2C0BnxcaR8F4acOkT2QqKusRS",
+  "Go": "zT7DhrStUBIeX2B4cQz_GVQgTEFmS6qlDio2E-2TlnDrtcNSivJi9aW9gYj0ePOe"
+ },
+ {
+  "Key": "TEST-KEY-32-bytes-ABCDEFGHIJKLMN",
+  "Plain": "Zoë Müller, 東京 📞 +1 212 555 0123",
+  "Python": "9GNge-yn7R43r-hayKttfpt5K411lAArZPaGOIQoNU9jiryH70bORXsyxDGKnSK4Q5T0jTZPQ1vzJs-itX3h4g==",
+  "Go": "2JZPzdOft9UR-AxT0hSg2GLMdPd4_H_imHslgomLRURWmkfqtvvl9wOauT6vIhadnEoPXMjwEbiern0SNpXMaw=="
+ }
+]

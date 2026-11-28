@@ -47,9 +47,11 @@ text, err := anonymizer.Anonymize("Call 212-555-0123 or mail jane@example.com", 
 - `analyzer.WithRegistry` takes a Presidio recognizer-registry YAML (`recognizer_registry.yaml`), including custom
   pattern recognizers, per-language context and `score_thresholds`. Without it, every predefined recognizer runs.
 - `analyzer.WithEntities` limits the entity types; `Analyzer.Entities(language)` lists those the analyzer serves.
-- Built-in operators: `Replace`, `Mask`, `Hash` (SHA-256) and `Redact`. Any `func(entity, text string) (string, error)`
+- Built-in operators: `Replace`, `Mask`, `Hash` (SHA-256), `Redact`, `Keep`, and `Encrypt`/`Decrypt`, which are
+  byte-compatible with Presidio's AES-CBC `encrypt`/`decrypt`. Any `func(entity, text string) (string, error)`
   is an `Operator` too. `"DEFAULT"` applies to entity types without their own operator.
-- `Deanonymize` applies operators to given spans without conflict resolution, as Presidio's `DeanonymizeEngine` does.
+- `Deanonymize` applies operators to given spans without conflict resolution, as Presidio's `DeanonymizeEngine` does;
+  pass `Decrypt(key)` to reverse `Encrypt(key)`.
 
 ## NER
 

@@ -1,8 +1,15 @@
 package anonymizer
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"unicode/utf8"
@@ -54,6 +61,46 @@ func Hash() Operator {
 	return func(_, text string) (string, error) {
 		sum := sha256.Sum256([]byte(text))
 		return hex.EncodeToString(sum[:]), nil
+	}
+}
+
+// Encrypt matches Presidio's encrypt: AES-CBC, PKCS7, random IV prefix, URL-safe base64; key is 16, 24 or 32 bytes.
+func Encrypt(key []byte) Operator {
+	return func(_, text string) (string, error) {
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			return "", fmt.Errorf("encrypt: %w", err)
+		}
+		pad := aes.BlockSize - len(text)%aes.BlockSize
+		buf := make([]byte, aes.BlockSize, aes.BlockSize+len(text)+pad)
+		rand.Read(buf)
+		buf = append(append(buf, text...), bytes.Repeat([]byte{byte(pad)}, pad)...)
+		cipher.NewCBCEncrypter(block, buf[:aes.BlockSize]).CryptBlocks(buf[aes.BlockSize:], buf[aes.BlockSize:])
+		return base64.URLEncoding.EncodeToString(buf), nil
+	}
+}
+
+// Decrypt reverses Encrypt and Presidio's encrypt operator.
+func Decrypt(key []byte) Operator {
+	return func(_, text string) (string, error) {
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			return "", fmt.Errorf("decrypt: %w", err)
+		}
+		buf, err := base64.URLEncoding.DecodeString(text)
+		if err != nil {
+			return "", fmt.Errorf("decrypt: %w", err)
+		}
+		if len(buf) < 2*aes.BlockSize || len(buf)%aes.BlockSize != 0 {
+			return "", errors.New("decrypt: ciphertext is not a whole number of blocks")
+		}
+		ct := buf[aes.BlockSize:]
+		cipher.NewCBCDecrypter(block, buf[:aes.BlockSize]).CryptBlocks(ct, ct)
+		pad := int(ct[len(ct)-1])
+		if pad == 0 || pad > aes.BlockSize || !bytes.Equal(ct[len(ct)-pad:], bytes.Repeat([]byte{byte(pad)}, pad)) {
+			return "", errors.New("decrypt: invalid padding")
+		}
+		return string(ct[:len(ct)-pad]), nil
 	}
 }
 
