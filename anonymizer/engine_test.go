@@ -59,6 +59,10 @@ func TestOperators(t *testing.T) {
 	require.Equal(t, hex.EncodeToString(sum[:])+" pays with 4111111111111111 from jane@example.com", got)
 	require.Equal(t, "____", must(Mask('_', 9, true)("", "Anna")))
 
+	got, err = Anonymize(text, results, map[string]Operator{"DEFAULT": Keep()})
+	require.NoError(t, err)
+	require.Equal(t, text, got)
+
 	custom := func(entity, span string) (string, error) { return strings.ToLower(entity) + ":" + span, nil }
 	got, err = Anonymize(text, results[1:2], map[string]Operator{"CREDIT_CARD": custom})
 	require.NoError(t, err)

@@ -26,6 +26,11 @@ func Replace(value string) Operator {
 	}
 }
 
+// Keep leaves the span unchanged, as Presidio's keep operator does.
+func Keep() Operator {
+	return func(_, text string) (string, error) { return text, nil }
+}
+
 func Redact() Operator {
 	return func(string, string) (string, error) { return "", nil }
 }
@@ -84,8 +89,7 @@ func Anonymize(text string, results []Result, operators map[string]Operator) (st
 
 // Deanonymize follows Presidio's DeanonymizeEngine: it applies operators without conflict resolution.
 func Deanonymize(text string, results []Result, operators map[string]Operator) (string, error) {
-	keep := func(_, text string) (string, error) { return text, nil }
-	return operateReverse(text, toSpans(results), operators, keep)
+	return operateReverse(text, toSpans(results), operators, Keep())
 }
 
 // removeConflicts mirrors _remove_conflicts_and_get_text_manipulation_data; pointers let merges reach later iterations.
