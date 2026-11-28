@@ -1,7 +1,11 @@
 """Dumps Presidio's predefined pattern recognizers, lookup tables and spaCy stop words to the JSON file in argv[1]."""
 import inspect
 import json
+import shutil
 import sys
+from pathlib import Path
+
+import spacy_lookups_data
 
 import presidio_analyzer.predefined_recognizers as predefined
 from presidio_analyzer import EntityRecognizer, PatternRecognizer
@@ -47,3 +51,5 @@ stop_words = {lang: sorted(words) for lang, words in (("de", DE), ("en", EN), ("
 with open(sys.argv[1], "w", encoding="utf-8") as out:
     json.dump({"recognizers": recognizers, "others": others, "tables": tables, "stop_words": stop_words}, out, ensure_ascii=False, indent=1, sort_keys=True)
     out.write("\n")
+# es_ent_wiki_sm lemmatizes with this lookup table; Presidio matches context words against those lemmas
+shutil.copyfile(Path(spacy_lookups_data.__file__).parent / "data/es_lemma_lookup.json.gz", Path(sys.argv[1]).parent / "es_lemma_lookup.json.gz")

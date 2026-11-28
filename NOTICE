@@ -14,6 +14,11 @@ This project includes third-party material:
    https://github.com/explosion/spaCy
    Licensed under the MIT License.
 
-3. Phone number matching uses github.com/nyaruka/phonenumbers, a Go port of
+3. spaCy's Spanish lemma lookup table in recognizers/es_lemma_lookup.json.gz,
+   copied from spacy-lookups-data 1.0.5
+   https://github.com/explosion/spacy-lookups-data
+   Licensed under the MIT License.
+
+4. Phone number matching uses github.com/nyaruka/phonenumbers, a Go port of
    Google's libphonenumber, licensed under the MIT License and Apache License 2.0.
    Go modules listed in go.mod keep their own licenses.

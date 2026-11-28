@@ -9,6 +9,9 @@ import (
 //go:embed recognizers.json
 var JSON []byte
 
+//go:embed es_lemma_lookup.json.gz
+var ESLemmas []byte
+
 // Result is one detected entity; Start and End count runes, as Presidio counts code points.
 type Result struct {
 	Entity string  `json:"entity_type"`

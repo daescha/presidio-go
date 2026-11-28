@@ -234,7 +234,7 @@ func TestChecksumRecognizersMatchPythonGolden(t *testing.T) {
 	}
 }
 
-func TestContextStopsAtSentenceEnd(t *testing.T) {
+func TestContextMatchesSpanishLemmas(t *testing.T) {
 	a := profileAnalyzer(t, "precision")
 	i := slices.IndexFunc(a.byLanguage["es"], func(r *localRecognizer) bool {
 		got, _ := r.analyze("en 23004 hoy")
@@ -243,7 +243,8 @@ func TestContextStopsAtSentenceEnd(t *testing.T) {
 	require.GreaterOrEqual(t, i, 0)
 	postal := a.byLanguage["es"][i]
 	for text, boosted := range map[string]bool{
-		"Alta cursada con domicilio en 23004 Jaén.":                              true,
+		"Domicilio en el 46002 a efectos de notificación.":                       true,
+		"Alta cursada con domicilio en 23004 Jaén.":                              false,
 		"No se registró cambio de domicilio. La pieza 24920 está descatalogada.": false,
 	} {
 		results, err := postal.analyze(text)
@@ -251,6 +252,14 @@ func TestContextStopsAtSentenceEnd(t *testing.T) {
 		require.Len(t, results, 1, text)
 		require.Equal(t, boosted, supportiveContext(tokenize(text, "es"), results[0].Start, postal.context), text)
 	}
+}
+
+func TestContextCrossesSentenceEnd(t *testing.T) {
+	got, err := profileAnalyzer(t, "throughput").Analyze(context.Background(), "passport no. GB1234567", "en")
+	require.NoError(t, err)
+	i := slices.IndexFunc(got, func(r Result) bool { return r.Entity == "UK_PASSPORT" && r.Start == 13 && r.End == 22 })
+	require.GreaterOrEqual(t, i, 0)
+	require.InDelta(t, 0.45, got[i].Score, 1e-9)
 }
 
 func TestDefaultAnalyzer(t *testing.T) {

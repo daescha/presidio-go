@@ -1,26 +1,5 @@
 [
 {"language": "en", "text": "The defendant resides in 80202 we are told.", "entity": "LOCATION", "start": 25, "end": 30, "python": null, "go": 0.44999999999999996},
 {"language": "en", "text": "The new hire resides at 7 Lower Church Hill Drive.", "entity": "LOCATION", "start": 24, "end": 49, "python": 0.4, "go": 0.75},
-{"language": "en", "text": "The patient resides in 33139 at present.", "entity": "LOCATION", "start": 23, "end": 28, "python": null, "go": 0.44999999999999996},
-{"language": "es", "text": "Alta cursada con domicilio en 23004 Jaén.", "entity": "LOCATION", "start": 30, "end": 35, "python": null, "go": 0.44999999999999996},
-{"language": "es", "text": "El candidato reside en 12005, disponible para traslado.", "entity": "LOCATION", "start": 23, "end": 28, "python": null, "go": 0.44999999999999996},
-{"language": "es", "text": "El trabajador reside en Camino de Ronda 120.", "entity": "LOCATION", "start": 24, "end": 43, "python": 0.4, "go": 0.75},
-{"language": "es", "text": "Nueva sede: Calle Serrano 128, planta baja.", "entity": "LOCATION", "start": 12, "end": 29, "python": 0.4, "go": 0.75},
-{"language": "es", "text": "Paciente empadronado en 31012 según la tarjeta sanitaria.", "entity": "LOCATION", "start": 24, "end": 29, "python": null, "go": 0.44999999999999996},
-{"language": "es", "text": "dni/nif: 77936541y\ndomicilio: zaragoza\nsolicitante: íñigo ruiz de alda\ndni/nif: 27650197b\niban: es6757930216150905870305", "entity": "IBAN_CODE", "start": 96, "end": 120, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "domicilio: alcalá de henares\niban: es9440726268156109338637\nteléfono: +34 620 114 908\nsolicitante: alejandro de la fuente gutiérrez\napellidos y nombre: ana belén sánchez-moreno", "entity": "IBAN_CODE", "start": 35, "end": 59, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "iban: es0289923346862196742432\nteléfono: +34 620 114 908\nsolicitante: maría del carmen ortiz aguirre\nnie: y3737151x\nobservaciones: ninguna", "entity": "IBAN_CODE", "start": 6, "end": 30, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "iban: es0836201028738628870530\nteléfono: +34 699 887 766\nnie: z8714843x\ndni/nif: 53754294m\niban: es0289923346862196742432", "entity": "IBAN_CODE", "start": 6, "end": 30, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "iban: es0836201028738628870530\nteléfono: +34 699 887 766\nnie: z8714843x\ndni/nif: 53754294m\niban: es0289923346862196742432", "entity": "IBAN_CODE", "start": 97, "end": 121, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "iban: es9295039179675624607155\nobservaciones: ninguna\ndomicilio: murcia\ndomicilio: rúa do franco 12\napellidos y nombre: miguel ángel martínez sanz", "entity": "IBAN_CODE", "start": 6, "end": 30, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "iban: es9295039179675624607155\nobservaciones: ninguna\ndomicilio: murcia\ndomicilio: rúa do franco 12\napellidos y nombre: miguel ángel martínez sanz", "entity": "LOCATION", "start": 83, "end": 99, "python": 0.4, "go": 0.75},
-{"language": "es", "text": "localidad: l'hospitalet de llobregat\nlocalidad: plaza mayor 3\niban: es2287692051593657987194\nsolicitante: francisco javier bou ferrer\niban: es9295039179675624607155", "entity": "IBAN_CODE", "start": 68, "end": 92, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "localidad: l'hospitalet de llobregat\nlocalidad: plaza mayor 3\niban: es2287692051593657987194\nsolicitante: francisco javier bou ferrer\niban: es9295039179675624607155", "entity": "IBAN_CODE", "start": 140, "end": 164, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "localidad: plaza mayor 3\nnie: x4047379t\nobservaciones: ninguna\ndomicilio: paseo de la castellana 140\niban: es9345685756710021959280", "entity": "LOCATION", "start": 74, "end": 100, "python": 0.4, "go": 0.75},
-{"language": "es", "text": "localidad: plaza mayor 3\nnie: x4047379t\nobservaciones: ninguna\ndomicilio: paseo de la castellana 140\niban: es9345685756710021959280", "entity": "IBAN_CODE", "start": 107, "end": 131, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "localidad: plaza mayor 3\ntitular: íñigo pérez iglesias\ndomicilio: avenida diagonal 211\nsolicitante: íñigo ruiz de alda\ndomicilio: alcalá de henares", "entity": "LOCATION", "start": 66, "end": 86, "python": 0.4, "go": 0.75},
-{"language": "es", "text": "localidad: rúa do franco 12\niban: es5071607693445353017532\nsolicitante: ana belén fernández castro\ndni/nif: 24811326f\nobservaciones: ninguna", "entity": "IBAN_CODE", "start": 34, "end": 58, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "observaciones: ninguna\nteléfono: +34 91 123 45 67\nnie: y8539605h\niban: es3495257141638124676060\ndomicilio: zaragoza", "entity": "IBAN_CODE", "start": 71, "end": 95, "python": 0.5, "go": 0.85},
-{"language": "es", "text": "teléfono: +34 96 342 88 10\ndomicilio: carrer de balmes 88\nteléfono: +34 620 114 908\nobservaciones: ninguna\ndni/nif: 20782213b", "entity": "LOCATION", "start": 38, "end": 57, "python": 0.4, "go": 0.75},
-{"language": "es", "text": "teléfono: +34 96 342 88 10\nnie: y6190250k\niban: es0435167515416372184694\nobservaciones: ninguna\nteléfono: +34 96 342 88 10", "entity": "IBAN_CODE", "start": 48, "end": 72, "python": 0.5, "go": 0.85}
+{"language": "en", "text": "The patient resides in 33139 at present.", "entity": "LOCATION", "start": 23, "end": 28, "python": null, "go": 0.44999999999999996}
 ]

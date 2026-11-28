@@ -3,6 +3,7 @@ package analyzer
 import (
 	"bytes"
 	"cmp"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -433,17 +435,34 @@ type token struct {
 	start   int
 	end     int
 	lower   string
+	lemma   string
 	keyword bool
 }
+
+var esLemmas = sync.OnceValue(func() map[string]string {
+	zr, err := gzip.NewReader(bytes.NewReader(recognizers.ESLemmas))
+	if err != nil {
+		panic(err)
+	}
+	var m map[string]string
+	if err := json.NewDecoder(zr).Decode(&m); err != nil {
+		panic(err)
+	}
+	return m
+})
 
 func tokenize(text, language string) []token {
 	runes := []rune(text)
 	stops := predefined.stops[language]
 	var tokens []token
 	add := func(start, end int) {
-		lower := strings.ToLower(string(runes[start:end]))
+		text := string(runes[start:end])
+		lower, lemma := strings.ToLower(text), text
+		if language == "es" {
+			lemma = cmp.Or(esLemmas()[text], text)
+		}
 		punct := !strings.ContainsFunc(lower, func(c rune) bool { return !unicode.IsPunct(c) })
-		tokens = append(tokens, token{start: start, end: end, lower: lower, keyword: !punct && !stops[lower] && lower != "be" && !strings.Contains(lower, ":")})
+		tokens = append(tokens, token{start: start, end: end, lower: lower, lemma: strings.ToLower(lemma), keyword: !punct && !stops[lower] && lower != "be" && !strings.Contains(lower, ":")})
 	}
 	for i := 0; i < len(runes); {
 		j := i
@@ -515,11 +534,8 @@ func supportiveContext(tokens []token, start int, context []string) bool {
 	var words []string
 	for _, step := range [...]struct{ dir, n int }{{-1, contextPrefixCount + 1}, {1, contextSuffixCount + 1}} {
 		for i, left := idx, step.n; i >= 0 && i < len(tokens) && left > 0; i += step.dir {
-			if step.dir < 0 && i < idx && slices.Contains([]string{".", "!", "?"}, tokens[i].lower) {
-				break
-			}
 			if tokens[i].keyword {
-				words = append(words, tokens[i].lower)
+				words = append(words, tokens[i].lemma)
 				left--
 			}
 		}
