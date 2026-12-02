@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
@@ -403,8 +404,46 @@ func TestWithRecognizers(t *testing.T) {
 }
 
 func TestStopWordsLoadForEveryRegistryLanguage(t *testing.T) {
-	for lang, stop := range map[string]string{"fi": "ja", "it": "il", "pl": "jest", "sv": "och", "tr": "ve"} {
+	for lang, stop := range map[string]string{"fi": "ja", "it": "il", "nl": "het", "pl": "jest", "pt": "uma", "sv": "och", "tr": "ve"} {
 		require.False(t, tokenize(stop+" numero", lang)[0].keyword, lang)
 		require.True(t, tokenize(stop+" numero", lang)[1].keyword, lang)
 	}
+}
+
+func TestBrazilianAndDutchIDsNeedValidCheckDigits(t *testing.T) {
+	for _, c := range []struct {
+		language, entity, text string
+		score                  float64
+	}{
+		{"pt", "BR_CPF", "CPF do cliente: 529.982.247-25", 0.65},
+		{"pt", "BR_CPF", "CPF 52998224725 conferido", 0.65},
+		{"pt", "BR_CNPJ", "CNPJ da empresa 11.222.333/0001-81", 1},
+		{"pt", "BR_CNPJ", "CNPJ 11222333000181", 1},
+		{"nl", "NL_BSN", "Het BSN is 111222333.", 0.65},
+		{"nl", "NL_BSN", "burgerservicenummer 123456782", 0.65},
+		{"nl", "NL_BSN", "Bestelnummer 612345671 is verzonden", 0.3},
+	} {
+		a, err := New(WithLanguages(c.language))
+		require.NoError(t, err)
+		got, err := a.Analyze(context.Background(), c.text, c.language)
+		require.NoError(t, err)
+		require.Len(t, got, 1, c.text)
+		assert.Equal(t, c.entity, got[0].Entity, c.text)
+		assert.InDelta(t, c.score, got[0].Score, 1e-9, c.text)
+		i := strings.LastIndexFunc(c.text, unicode.IsDigit)
+		bad := c.text[:i] + string('0'+(c.text[i]-'0'+1)%10) + c.text[i+1:]
+		got, err = a.Analyze(context.Background(), bad, c.language)
+		require.NoError(t, err)
+		assert.Empty(t, got, bad)
+	}
+	a, err := New(WithLanguages("pt"))
+	require.NoError(t, err)
+	got, err := a.Analyze(context.Background(), "CPF 111.111.111-11", "pt")
+	require.NoError(t, err)
+	assert.Empty(t, got, "repeated digits pass the check digits but are not issued")
+	a, err = New(WithLanguages("nl"))
+	require.NoError(t, err)
+	got, err = a.Analyze(context.Background(), "BSN 000000000", "nl")
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }

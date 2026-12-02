@@ -217,6 +217,25 @@ var recognizerChecks = map[string]checks{
 		}
 		return undecided
 	}},
+	"BrCnpjRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
+		d, ok := digits(strings.Map(func(c rune) rune { return keepIf(c, unicode.IsDigit(c)) }, text))
+		if !ok || len(d) != 14 || slices.Equal(d, slices.Repeat(d[:1], 14)) {
+			return invalid
+		}
+		check := func(n int) int { return (11 - weightedSum(d, []int{6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2}[13-n:])%11) % 11 % 10 }
+		return verdictOf(check(12) == d[12] && check(13) == d[13])
+	}},
+	"BrCpfRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
+		d, ok := digits(strings.Map(func(c rune) rune { return keepIf(c, unicode.IsDigit(c)) }, text))
+		if !ok || len(d) != 11 || slices.Equal(d, slices.Repeat(d[:1], 11)) {
+			return invalid
+		}
+		check := func(n int) int { return weightedSum(d, []int{11, 10, 9, 8, 7, 6, 5, 4, 3, 2}[10-n:]) * 10 % 11 % 10 }
+		if check(9) == d[9] && check(10) == d[10] {
+			return undecided
+		}
+		return invalid
+	}},
 	"FiPersonalIdentityCodeRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
 		s := []rune(text)
 		if len(s) != 11 {
@@ -293,6 +312,14 @@ var recognizerChecks = map[string]checks{
 	"NgNinRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
 		d, ok := digits(text)
 		return verdictOf(ok && len(d) == 11 && verhoeff(d))
+	}},
+	"NlBsnRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
+		d, ok := digits(strings.Map(func(c rune) rune { return keepIf(c, unicode.IsDigit(c)) }, text))
+		if ok && len(d) == 9 && slices.ContainsFunc(d, func(x int) bool { return x != 0 }) &&
+			(weightedSum(d, []int{9, 8, 7, 6, 5, 4, 3, 2})-d[8])%11 == 0 {
+			return undecided
+		}
+		return invalid
 	}},
 	"PhTinRecognizer": {invalidate: func(r *localRecognizer, text string) bool {
 		d, ok := digits(r.sanitize(text))

@@ -7,7 +7,7 @@ hashes or redacts it, in process and without Python.
 ## Parity with Presidio
 
 - `recognizers/recognizers.json` holds the patterns, context words and lookup tables of Presidio's predefined recognizers,
-  generated from a pinned Presidio release.
+  generated from a pinned Presidio release, plus Brazilian CPF and CNPJ and Dutch BSN, which Presidio lacks.
 - Each recognizer's checksum validation (Luhn, IBAN, national ID check digits and others) is ported to Go.
 - Context enhancement follows Presidio's `LemmaContextAwareEnhancer` with a tokenizer that approximates spaCy's; Context words match a token's text or its spaCy lookup lemma (Spanish, Italian, and English without base forms). German tokens also match with umlauts folded (`Städte` matches `stadt`). Go boosts every case Presidio boosts and also catches lemmatizer misses such as `iban`→`ir`.
 - Phone numbers use [nyaruka/phonenumbers](https://github.com/nyaruka/phonenumbers), a Go port of libphonenumber,
