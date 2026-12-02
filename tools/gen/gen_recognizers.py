@@ -62,6 +62,13 @@ with open(sys.argv[1], "w", encoding="utf-8") as out:
 lookups = Path(spacy_lookups_data.__file__).parent / "data"
 # es_ent_wiki_sm lemmatizes with this lookup table; Presidio matches context words against those lemmas
 shutil.copyfile(lookups / "es_lemma_lookup.json.gz", Path(sys.argv[1]).parent / "es_lemma_lookup.json.gz")
+# it_core_news_sm lemmatizes by POS; context words are nouns, adjectives or verbs, and nouns win a clash
+it = {}
+for pos in ("verb", "adj", "noun"):
+    with gzip.open(lookups / f"it_lemma_lookup_{pos}.json.gz") as f:
+        it |= json.load(f)
+with gzip.GzipFile(Path(sys.argv[1]).parent / "it_lemma_lookup.json.gz", "wb", mtime=0) as f:
+    f.write(json.dumps(it, sort_keys=True, ensure_ascii=False).encode())
 # en_core_web_lg lemmatizes by POS tag and keeps base forms (number stays number), so the table drops them
 with gzip.open(lookups / "en_lemma_index.json.gz") as idx, gzip.open(lookups / "en_lemma_lookup.json.gz") as lookup:
     base = set().union(*json.load(idx).values())
