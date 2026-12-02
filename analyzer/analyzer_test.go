@@ -169,20 +169,33 @@ func TestAnalyzerMatchesPythonGolden(t *testing.T) {
 				if run.gliner {
 					requested = c.Entities
 				}
-				got, err := a.Analyze(context.Background(), c.Text, c.Language)
-				require.NoError(t, err)
-				got = slices.DeleteFunc(got, func(r Result) bool { return !slices.Contains(requested, r.Entity) })
-				ner := slices.DeleteFunc(slices.Clone(spacy[[2]string{c.Language, c.Text}]), func(r Result) bool {
-					return !slices.Contains(requested, r.Entity) || !slices.Contains(spacyEntities, r.Entity)
-				})
-				got = recognizers.Merge(got, ner, gliner[[2]string{c.Language, c.Text}])
-				compared += len(want)
-				gotScores := map[Result]float64{}
-				for _, r := range got {
-					gotScores[key(r)] = r.Score
+				scores := func(lemmaOnly bool) map[Result]float64 {
+					lemmaOnlyContext = lemmaOnly
+					defer func() { lemmaOnlyContext = false }()
+					got, err := a.Analyze(context.Background(), c.Text, c.Language)
+					require.NoError(t, err)
+					got = slices.DeleteFunc(got, func(r Result) bool { return !slices.Contains(requested, r.Entity) })
+					ner := slices.DeleteFunc(slices.Clone(spacy[[2]string{c.Language, c.Text}]), func(r Result) bool {
+						return !slices.Contains(requested, r.Entity) || !slices.Contains(spacyEntities, r.Entity)
+					})
+					m := map[Result]float64{}
+					for _, r := range recognizers.Merge(got, ner, gliner[[2]string{c.Language, c.Text}]) {
+						m[key(r)] = r.Score
+					}
+					return m
 				}
-				if !maps.EqualFunc(want, gotScores, near) {
-					t.Errorf("%s %q\n want %v\n  got %v", c.Language, c.Text, want, gotScores)
+				compared += len(want)
+				// Go may boost on the surface form where Python's lemma misses; with lemmas alone it must equal Python
+				if gotScores := scores(false); !maps.EqualFunc(want, gotScores, near) {
+					lemma := scores(true)
+					if !maps.EqualFunc(want, lemma, near) {
+						t.Errorf("%s %q\n want %v\n  got %v", c.Language, c.Text, want, lemma)
+					}
+					for k, v := range lemma {
+						if !(gotScores[k] >= v-1e-9) {
+							t.Errorf("%s %q: surface context lowers %v from %v to %v", c.Language, c.Text, k, v, gotScores[k])
+						}
+					}
 				}
 			}
 			for i, k := range known {
@@ -244,13 +257,23 @@ func TestContextMatchesSpanishLemmas(t *testing.T) {
 	postal := a.byLanguage["es"][i]
 	for text, boosted := range map[string]bool{
 		"Domicilio en el 46002 a efectos de notificación.":                       true,
-		"Alta cursada con domicilio en 23004 Jaén.":                              false,
-		"No se registró cambio de domicilio. La pieza 24920 está descatalogada.": false,
+		"Alta cursada con domicilio en 23004 Jaén.":                              true,
+		"No se registró cambio de domicilio. La pieza 24920 está descatalogada.": true,
 	} {
 		results, err := postal.analyze(text)
 		require.NoError(t, err)
 		require.Len(t, results, 1, text)
 		require.Equal(t, boosted, supportiveContext(tokenize(text, "es"), results[0].Start, postal.context), text)
+	}
+}
+
+func TestContextMatchesSurfaceWhereLemmaDiffers(t *testing.T) {
+	for _, c := range []struct{ text, lang, context string }{
+		{"Routing number 121000358", "en", "routing"},
+		{"Her CMS number is 1EG4TE5MK73", "en", "cms"},
+		{"iban: es0289923346862196742432", "es", "iban"},
+	} {
+		require.True(t, supportiveContext(tokenize(c.text, c.lang), len(c.text)-1, []string{c.context}), c.text)
 	}
 }
 

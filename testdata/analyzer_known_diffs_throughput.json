@@ -1,5 +1,1 @@
-[
-{"language": "en", "text": "The defendant resides in 80202 we are told.", "entity": "LOCATION", "start": 25, "end": 30, "python": null, "go": 0.44999999999999996},
-{"language": "en", "text": "The new hire resides at 7 Lower Church Hill Drive.", "entity": "LOCATION", "start": 24, "end": 49, "python": 0.4, "go": 0.75},
-{"language": "en", "text": "The patient resides in 33139 at present.", "entity": "LOCATION", "start": 23, "end": 28, "python": null, "go": 0.44999999999999996}
-]
+[]

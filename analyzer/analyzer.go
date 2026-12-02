@@ -439,17 +439,24 @@ type token struct {
 	keyword bool
 }
 
-var esLemmas = sync.OnceValue(func() map[string]string {
-	zr, err := gzip.NewReader(bytes.NewReader(recognizers.ESLemmas))
-	if err != nil {
-		panic(err)
-	}
-	var m map[string]string
-	if err := json.NewDecoder(zr).Decode(&m); err != nil {
-		panic(err)
-	}
-	return m
-})
+func lemmaTable(gz []byte) func() map[string]string {
+	return sync.OnceValue(func() map[string]string {
+		zr, err := gzip.NewReader(bytes.NewReader(gz))
+		if err != nil {
+			panic(err)
+		}
+		var m map[string]string
+		if err := json.NewDecoder(zr).Decode(&m); err != nil {
+			panic(err)
+		}
+		return m
+	})
+}
+
+var esLemmas, enLemmas = lemmaTable(recognizers.ESLemmas), lemmaTable(recognizers.ENLemmas)
+
+// lemmaOnlyContext matches context words on lemmas alone, as Presidio does; tests use it to compare with Python
+var lemmaOnlyContext bool
 
 func tokenize(text, language string) []token {
 	runes := []rune(text)
@@ -458,11 +465,14 @@ func tokenize(text, language string) []token {
 	add := func(start, end int) {
 		text := string(runes[start:end])
 		lower, lemma := strings.ToLower(text), text
-		if language == "es" {
+		switch language {
+		case "es":
 			lemma = cmp.Or(esLemmas()[text], text)
+		case "en":
+			lemma = cmp.Or(enLemmas()[lower], text)
 		}
 		punct := !strings.ContainsFunc(lower, func(c rune) bool { return !unicode.IsPunct(c) })
-		tokens = append(tokens, token{start: start, end: end, lower: lower, lemma: strings.ToLower(lemma), keyword: !punct && !stops[lower] && lower != "be" && !strings.Contains(lower, ":")})
+		tokens = append(tokens, token{start: start, end: end, lower: lower, lemma: strings.ToLower(lemma), keyword: !punct && !stops[lower] && strings.ToLower(lemma) != "be" && !strings.Contains(lower, ":")})
 	}
 	for i := 0; i < len(runes); {
 		j := i
@@ -536,6 +546,9 @@ func supportiveContext(tokens []token, start int, context []string) bool {
 		for i, left := idx, step.n; i >= 0 && i < len(tokens) && left > 0; i += step.dir {
 			if tokens[i].keyword {
 				words = append(words, tokens[i].lemma)
+				if !lemmaOnlyContext {
+					words = append(words, tokens[i].lower)
+				}
 				left--
 			}
 		}

@@ -1,4 +1,5 @@
 """Dumps Presidio's predefined pattern recognizers, lookup tables and spaCy stop words to the JSON file in argv[1]."""
+import gzip
 import inspect
 import json
 import shutil
@@ -51,5 +52,12 @@ stop_words = {lang: sorted(words) for lang, words in (("de", DE), ("en", EN), ("
 with open(sys.argv[1], "w", encoding="utf-8") as out:
     json.dump({"recognizers": recognizers, "others": others, "tables": tables, "stop_words": stop_words}, out, ensure_ascii=False, indent=1, sort_keys=True)
     out.write("\n")
+lookups = Path(spacy_lookups_data.__file__).parent / "data"
 # es_ent_wiki_sm lemmatizes with this lookup table; Presidio matches context words against those lemmas
-shutil.copyfile(Path(spacy_lookups_data.__file__).parent / "data/es_lemma_lookup.json.gz", Path(sys.argv[1]).parent / "es_lemma_lookup.json.gz")
+shutil.copyfile(lookups / "es_lemma_lookup.json.gz", Path(sys.argv[1]).parent / "es_lemma_lookup.json.gz")
+# en_core_web_lg lemmatizes by POS tag and keeps base forms (number stays number), so the table drops them
+with gzip.open(lookups / "en_lemma_index.json.gz") as idx, gzip.open(lookups / "en_lemma_lookup.json.gz") as lookup:
+    base = set().union(*json.load(idx).values())
+    en = {k: v for k, v in json.load(lookup).items() if k not in base}
+with gzip.GzipFile(Path(sys.argv[1]).parent / "en_lemma_lookup.json.gz", "wb", mtime=0) as f:
+    f.write(json.dumps(en, sort_keys=True, ensure_ascii=False).encode())
