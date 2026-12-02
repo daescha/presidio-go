@@ -12,6 +12,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
@@ -204,6 +205,33 @@ func TestAnalyzerMatchesPythonGolden(t *testing.T) {
 			}
 			t.Logf("%d python results, %d known differences", compared, len(known))
 		})
+	}
+}
+
+func TestDefaultRegistryMatchesPythonGoldenForEveryLanguage(t *testing.T) {
+	for _, c := range loadAnalyzerGolden(t, "languages") {
+		a, err := New(WithLanguages(c.Language), WithEntities(c.Entities...))
+		require.NoError(t, err)
+		want := map[Result]float64{}
+		for _, r := range c.Results {
+			want[Result{Entity: r[0].(string), Start: int(r[1].(float64)), End: int(r[2].(float64))}] = r[3].(float64)
+		}
+		scores := func(lemmaOnly bool) map[Result]float64 {
+			lemmaOnlyContext = lemmaOnly
+			defer func() { lemmaOnlyContext = false }()
+			got, err := a.Analyze(context.Background(), c.Text, c.Language)
+			require.NoError(t, err)
+			m := map[Result]float64{}
+			for _, r := range got {
+				m[Result{Entity: r.Entity, Start: r.Start, End: r.End}] = r.Score
+			}
+			return m
+		}
+		lemma, surface := scores(true), scores(false)
+		assert.True(t, maps.EqualFunc(want, lemma, near), "%s %q\n want %v\n  got %v", c.Language, c.Text, want, lemma)
+		for k, v := range lemma {
+			assert.GreaterOrEqual(t, surface[k], v-1e-9, "%s %q: surface context lowers %v", c.Language, c.Text, k)
+		}
 	}
 }
 
