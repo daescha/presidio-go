@@ -373,3 +373,10 @@ func TestWithRecognizers(t *testing.T) {
 	_, err = a.Analyze(context.Background(), text, "en")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
+
+func TestStopWordsLoadForEveryRegistryLanguage(t *testing.T) {
+	for lang, stop := range map[string]string{"fi": "ja", "it": "il", "pl": "jest", "sv": "och", "tr": "ve"} {
+		require.False(t, tokenize(stop+" numero", lang)[0].keyword, lang)
+		require.True(t, tokenize(stop+" numero", lang)[1].keyword, lang)
+	}
+}

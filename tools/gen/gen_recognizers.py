@@ -14,6 +14,13 @@ from presidio_analyzer.predefined_recognizers.generic.iban_patterns import regex
 from spacy.lang.de.stop_words import STOP_WORDS as DE
 from spacy.lang.en.stop_words import STOP_WORDS as EN
 from spacy.lang.es.stop_words import STOP_WORDS as ES
+from spacy.lang.fi.stop_words import STOP_WORDS as FI
+from spacy.lang.it.stop_words import STOP_WORDS as IT
+from spacy.lang.ko.stop_words import STOP_WORDS as KO
+from spacy.lang.pl.stop_words import STOP_WORDS as PL
+from spacy.lang.sv.stop_words import STOP_WORDS as SV
+from spacy.lang.th.stop_words import STOP_WORDS as TH
+from spacy.lang.tr.stop_words import STOP_WORDS as TR
 
 OVERRIDES = ("validate_result", "invalidate_result", "analyze", "enhance_using_context")
 
@@ -47,7 +54,7 @@ tables = {
     "in_vehicle_diplomatic_codes": sorted(vehicle.in_vehicle_diplomatic_codes),
     "in_vehicle_foreign_mission_codes": sorted(int(c) for c in vehicle.in_vehicle_foreign_mission_codes),
 }
-stop_words = {lang: sorted(words) for lang, words in (("de", DE), ("en", EN), ("es", ES))}
+stop_words = {lang: sorted(words) for lang, words in (("de", DE), ("en", EN), ("es", ES), ("fi", FI), ("it", IT), ("ko", KO), ("pl", PL), ("sv", SV), ("th", TH), ("tr", TR))}
 
 with open(sys.argv[1], "w", encoding="utf-8") as out:
     json.dump({"recognizers": recognizers, "others": others, "tables": tables, "stop_words": stop_words}, out, ensure_ascii=False, indent=1, sort_keys=True)
