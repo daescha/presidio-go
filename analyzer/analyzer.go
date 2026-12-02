@@ -307,6 +307,7 @@ func (a *Analyzer) Entities(language string) []string {
 // Analyze runs the recognizers for language over text and stops early when ctx ends.
 func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result, error) {
 	entities := orSlice(a.entities, a.Entities(language))
+	text = asciiDigits.Replace(text)
 	var results []Result
 	var tokens []token
 	add := func(found []Result, context []string, thresholds map[string]float64) {
@@ -457,6 +458,10 @@ var esLemmas, enLemmas, itLemmas = lemmaTable(recognizers.ESLemmas), lemmaTable(
 
 // lemmaOnlyContext matches context words on lemmas alone, as Presidio does; tests use it to compare with Python
 var lemmaOnlyContext bool
+
+// asciiDigits maps Arabic-Indic and Persian digits one rune to one rune, so result offsets stay valid for the input
+var asciiDigits = strings.NewReplacer("٠", "0", "١", "1", "٢", "2", "٣", "3", "٤", "4", "٥", "5", "٦", "6", "٧", "7", "٨", "8", "٩", "9",
+	"۰", "0", "۱", "1", "۲", "2", "۳", "3", "۴", "4", "۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9")
 
 // umlauts folds German umlaut plurals onto their singular stem, e.g. Städte onto stadt
 var umlauts = strings.NewReplacer("ä", "a", "ö", "o", "ü", "u")
