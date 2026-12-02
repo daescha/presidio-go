@@ -307,7 +307,10 @@ func (a *Analyzer) Entities(language string) []string {
 // Analyze runs the recognizers for language over text and stops early when ctx ends.
 func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result, error) {
 	entities := orSlice(a.entities, a.Entities(language))
-	text = asciiDigits.Replace(text)
+	original := text
+	if strings.ContainsFunc(text, func(c rune) bool { return c >= '٠' && c <= '٩' || c >= '۰' && c <= '۹' }) {
+		text = asciiDigits.Replace(text)
+	}
 	var results []Result
 	var tokens []token
 	add := func(found []Result, context []string, thresholds map[string]float64) {
@@ -319,7 +322,7 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 				if tokens == nil {
 					tokens = tokenize(text, language)
 				}
-				if supportiveContext(tokens, res.Start, context) {
+				if supportiveContext(tokens, res.Start, context, language) {
 					res.Score = min(max(res.Score+contextBoost, contextMinScore), 1)
 				}
 			}
@@ -351,7 +354,7 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 		if !slices.ContainsFunc(x.Entities(language), func(e string) bool { return slices.Contains(entities, e) }) {
 			continue
 		}
-		found, err := x.Analyze(ctx, text, language)
+		found, err := x.Analyze(ctx, original, language)
 		if err != nil {
 			return nil, err
 		}
@@ -548,7 +551,8 @@ func joins(before, c, after rune) bool {
 	return false
 }
 
-func supportiveContext(tokens []token, start int, context []string) bool {
+// Russian inflects by suffix, so its context words match word starts; a substring match would find инн inside длинный
+func supportiveContext(tokens []token, start int, context []string, language string) bool {
 	idx := slices.IndexFunc(tokens, func(t token) bool { return t.start == start || start < t.end })
 	if idx < 0 {
 		return false
@@ -567,7 +571,7 @@ func supportiveContext(tokens []token, start int, context []string) bool {
 	}
 	for _, c := range context {
 		c = strings.ToLower(c)
-		if slices.ContainsFunc(words, func(w string) bool { return strings.Contains(w, c) }) {
+		if slices.ContainsFunc(words, func(w string) bool { return language == "ru" && strings.HasPrefix(w, c) || language != "ru" && strings.Contains(w, c) }) {
 			return true
 		}
 	}

@@ -293,7 +293,7 @@ func TestContextMatchesSpanishLemmas(t *testing.T) {
 		results, err := postal.analyze(text)
 		require.NoError(t, err)
 		require.Len(t, results, 1, text)
-		require.Equal(t, boosted, supportiveContext(tokenize(text, "es"), results[0].Start, postal.context), text)
+		require.Equal(t, boosted, supportiveContext(tokenize(text, "es"), results[0].Start, postal.context, "es"), text)
 	}
 }
 
@@ -306,7 +306,7 @@ func TestContextMatchesSurfaceWhereLemmaDiffers(t *testing.T) {
 		{"Pässe 123456789", "de", "pass"},
 		{"Finanzämter 123456789", "de", "finanzamt"},
 	} {
-		require.True(t, supportiveContext(tokenize(c.text, c.lang), utf8.RuneCountInString(c.text)-1, []string{c.context}), c.text)
+		require.True(t, supportiveContext(tokenize(c.text, c.lang), utf8.RuneCountInString(c.text)-1, []string{c.context}, c.lang), c.text)
 	}
 }
 
@@ -404,13 +404,13 @@ func TestWithRecognizers(t *testing.T) {
 }
 
 func TestStopWordsLoadForEveryRegistryLanguage(t *testing.T) {
-	for lang, stop := range map[string]string{"fi": "ja", "it": "il", "nl": "het", "pl": "jest", "pt": "uma", "sv": "och", "tr": "ve"} {
+	for lang, stop := range map[string]string{"ar": "في", "fi": "ja", "it": "il", "nl": "het", "pl": "jest", "pt": "uma", "ru": "это", "sv": "och", "tr": "ve"} {
 		require.False(t, tokenize(stop+" numero", lang)[0].keyword, lang)
 		require.True(t, tokenize(stop+" numero", lang)[1].keyword, lang)
 	}
 }
 
-func TestBrazilianAndDutchIDsNeedValidCheckDigits(t *testing.T) {
+func TestNationalIDsNeedValidCheckDigits(t *testing.T) {
 	for _, c := range []struct {
 		language, entity, text string
 		score                  float64
@@ -422,19 +422,26 @@ func TestBrazilianAndDutchIDsNeedValidCheckDigits(t *testing.T) {
 		{"nl", "NL_BSN", "Het BSN is 111222333.", 0.65},
 		{"nl", "NL_BSN", "burgerservicenummer 123456782", 0.65},
 		{"nl", "NL_BSN", "Bestelnummer 612345671 is verzonden", 0.3},
+		{"ru", "RU_INN", "ИНН организации 7707083893", 0.65},
+		{"ru", "RU_INN", "Мой ИНН: 500100732259.", 0.65},
+		{"ru", "RU_INN", "Длинный номер 7707083893", 0.3},
+		{"ru", "RU_SNILS", "Номер СНИЛС 112-233-445 95", 0.65},
+		{"ar", "AE_EMIRATES_ID", "رقم الهوية 784-1990-1234567-6", 1},
+		{"ar", "SA_NATIONAL_ID", "رقم الهوية الوطنية 1000000008", 0.65},
 	} {
 		a, err := New(WithLanguages(c.language))
 		require.NoError(t, err)
 		got, err := a.Analyze(context.Background(), c.text, c.language)
 		require.NoError(t, err)
-		require.Len(t, got, 1, c.text)
-		assert.Equal(t, c.entity, got[0].Entity, c.text)
-		assert.InDelta(t, c.score, got[0].Score, 1e-9, c.text)
+		ids := slices.DeleteFunc(got, func(r Result) bool { return r.Entity == "PHONE_NUMBER" && c.language != "pt" && c.language != "nl" })
+		require.Len(t, ids, 1, c.text)
+		assert.Equal(t, c.entity, ids[0].Entity, c.text)
+		assert.InDelta(t, c.score, ids[0].Score, 1e-9, c.text)
 		i := strings.LastIndexFunc(c.text, unicode.IsDigit)
 		bad := c.text[:i] + string('0'+(c.text[i]-'0'+1)%10) + c.text[i+1:]
 		got, err = a.Analyze(context.Background(), bad, c.language)
 		require.NoError(t, err)
-		assert.Empty(t, got, bad)
+		assert.Empty(t, slices.DeleteFunc(got, func(r Result) bool { return r.Entity == "PHONE_NUMBER" && c.language != "pt" && c.language != "nl" }), bad)
 	}
 	a, err := New(WithLanguages("pt"))
 	require.NoError(t, err)
@@ -446,4 +453,15 @@ func TestBrazilianAndDutchIDsNeedValidCheckDigits(t *testing.T) {
 	got, err = a.Analyze(context.Background(), "BSN 000000000", "nl")
 	require.NoError(t, err)
 	assert.Empty(t, got)
+	a, err = New(WithLanguages("ru"))
+	require.NoError(t, err)
+	got, err = a.Analyze(context.Background(), "СНИЛС 001-001-001 23", "ru")
+	require.NoError(t, err)
+	require.Len(t, got, 1, "SNILS up to 001-001-998 carries no checksum")
+	a, err = New(WithLanguages("ar"))
+	require.NoError(t, err)
+	got, err = a.Analyze(context.Background(), "رقم الإقامة ٢١٠٠٠٠٠٠٠٥", "ar")
+	require.NoError(t, err)
+	require.Len(t, got, 1, "Arabic-Indic digits match")
+	assert.Equal(t, Result{Entity: "SA_NATIONAL_ID", Start: 12, End: 22, Score: got[0].Score}, got[0])
 }

@@ -313,6 +313,32 @@ var recognizerChecks = map[string]checks{
 		d, ok := digits(text)
 		return verdictOf(ok && len(d) == 11 && verhoeff(d))
 	}},
+	"RuInnRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
+		d, _ := digits(text)
+		w := []int{3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8}
+		check := func(n int) bool { return weightedSum(d, w[11-n:])%11%10 == d[n] }
+		if len(d) == 10 && check(9) || len(d) == 12 && check(10) && check(11) {
+			return undecided
+		}
+		return invalid
+	}},
+	"RuSnilsRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
+		d, ok := digits(strings.Map(func(c rune) rune { return keepIf(c, unicode.IsDigit(c)) }, text))
+		low := ok && len(d) == 11 && slices.Compare(d[:9], []int{0, 0, 1, 0, 0, 1, 9, 9, 8}) <= 0
+		if low || ok && len(d) == 11 && weightedSum(d, []int{9, 8, 7, 6, 5, 4, 3, 2, 1})%101%100 == d[9]*10+d[10] {
+			return undecided
+		}
+		return invalid
+	}},
+	"AeEmiratesIdRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
+		return verdictOf(luhn(strings.ReplaceAll(text, "-", "")))
+	}},
+	"SaNationalIdRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
+		if luhn(text) {
+			return undecided
+		}
+		return invalid
+	}},
 	"NlBsnRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
 		d, ok := digits(strings.Map(func(c rune) rune { return keepIf(c, unicode.IsDigit(c)) }, text))
 		if ok && len(d) == 9 && slices.ContainsFunc(d, func(x int) bool { return x != 0 }) &&
