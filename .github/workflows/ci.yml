@@ -34,3 +34,5 @@ jobs:
       - run: pip install -r tools/gen/requirements.txt
       - run: python tools/gen/gen_recognizers.py "$RUNNER_TEMP/recognizers.json"
       - run: diff -u recognizers/recognizers.json "$RUNNER_TEMP/recognizers.json"
+      - run: for f in es en it; do cmp <(zcat recognizers/${f}_lemma_lookup.json.gz) <(zcat "$RUNNER_TEMP/${f}_lemma_lookup.json.gz"); done
+        shell: bash
