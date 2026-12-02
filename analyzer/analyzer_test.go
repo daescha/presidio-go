@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -272,8 +273,11 @@ func TestContextMatchesSurfaceWhereLemmaDiffers(t *testing.T) {
 		{"Routing number 121000358", "en", "routing"},
 		{"Her CMS number is 1EG4TE5MK73", "en", "cms"},
 		{"iban: es0289923346862196742432", "es", "iban"},
+		{"Ärzte 123456789", "de", "arzt"},
+		{"Pässe 123456789", "de", "pass"},
+		{"Finanzämter 123456789", "de", "finanzamt"},
 	} {
-		require.True(t, supportiveContext(tokenize(c.text, c.lang), len(c.text)-1, []string{c.context}), c.text)
+		require.True(t, supportiveContext(tokenize(c.text, c.lang), utf8.RuneCountInString(c.text)-1, []string{c.context}), c.text)
 	}
 }
 

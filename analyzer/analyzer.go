@@ -458,6 +458,9 @@ var esLemmas, enLemmas = lemmaTable(recognizers.ESLemmas), lemmaTable(recognizer
 // lemmaOnlyContext matches context words on lemmas alone, as Presidio does; tests use it to compare with Python
 var lemmaOnlyContext bool
 
+// umlauts folds German umlaut plurals onto their singular stem, e.g. Städte onto stadt
+var umlauts = strings.NewReplacer("ä", "a", "ö", "o", "ü", "u")
+
 func tokenize(text, language string) []token {
 	runes := []rune(text)
 	stops := predefined.stops[language]
@@ -547,7 +550,7 @@ func supportiveContext(tokens []token, start int, context []string) bool {
 			if tokens[i].keyword {
 				words = append(words, tokens[i].lemma)
 				if !lemmaOnlyContext {
-					words = append(words, tokens[i].lower)
+					words = append(words, tokens[i].lower, umlauts.Replace(tokens[i].lower))
 				}
 				left--
 			}
