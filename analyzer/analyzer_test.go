@@ -465,3 +465,21 @@ func TestNationalIDsNeedValidCheckDigits(t *testing.T) {
 	require.Len(t, got, 1, "Arabic-Indic digits match")
 	assert.Equal(t, Result{Entity: "SA_NATIONAL_ID", Start: 12, End: 22, Score: got[0].Score}, got[0])
 }
+
+func TestEnsemble(t *testing.T) {
+	text := "Anna paid with 4111111111111111. Annabel and Anna agreed."
+	first := fakeNER{results: []Result{{Entity: "PERSON", Start: 0, End: 4, Score: 0.6}, {Entity: "PERSON", Start: 15, End: 31, Score: 0.9}}}
+	second := fakeNER{results: []Result{{Entity: "PERSON", Start: 0, End: 4, Score: 0.5}}}
+	a, err := New(WithEntities("PERSON", "CREDIT_CARD"), WithRecognizers(first, second), WithEnsemble())
+	require.NoError(t, err)
+	got, err := a.Analyze(context.Background(), text, "en")
+	require.NoError(t, err)
+	for i := range got {
+		got[i].Score = math.Round(got[i].Score*100) / 100
+	}
+	require.Equal(t, []Result{
+		{Entity: "CREDIT_CARD", Start: 15, End: 31, Score: 1},
+		{Entity: "PERSON", Start: 0, End: 4, Score: 0.7},
+		{Entity: "PERSON", Start: 45, End: 49, Score: 0.7},
+	}, got, "agreement boosts Anna, the repeat inherits it, Annabel stays and the validated card beats PERSON")
+}

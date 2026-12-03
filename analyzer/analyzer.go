@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/dlclark/regexp2"
 	"go.yaml.in/yaml/v3"
@@ -27,6 +28,7 @@ const (
 	contextSuffixCount   = 1
 	contextBoost         = 0.35
 	contextMinScore      = 0.4
+	agreementBoost       = 0.1
 	regexTimeout         = 60 * time.Second
 	pythonIgnoreCase     = 2
 	pythonMultiline      = 8
@@ -143,6 +145,7 @@ type options struct {
 	threshold           float64
 	registry            []byte
 	external            []Recognizer
+	ensemble            bool
 }
 
 // Option configures New.
@@ -161,6 +164,9 @@ func WithScoreThreshold(threshold float64) Option {
 
 // WithRegistry takes a Presidio recognizer-registry YAML; without it every predefined recognizer runs.
 func WithRegistry(registry []byte) Option { return func(o *options) { o.registry = registry } }
+
+// WithEnsemble boosts agreeing recognizers, lets validated patterns win and repeats external results at each occurrence.
+func WithEnsemble() Option { return func(o *options) { o.ensemble = true } }
 
 // Recognizer is an external recognizer, such as an NER model; its results take the built-ins' context, threshold and merge path.
 type Recognizer interface {
@@ -183,6 +189,7 @@ type Analyzer struct {
 	threshold  float64
 	entities   []string
 	external   []Recognizer
+	ensemble   bool
 }
 
 func New(opts ...Option) (*Analyzer, error) {
@@ -219,7 +226,7 @@ func New(opts ...Option) (*Analyzer, error) {
 		}
 	}
 
-	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, entities: o.entities, external: o.external}
+	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, entities: o.entities, external: o.external, ensemble: o.ensemble}
 	for _, conf := range registry.Recognizers {
 		if conf.Enabled != nil && !*conf.Enabled {
 			continue
@@ -312,8 +319,9 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 		text = asciiDigits.Replace(text)
 	}
 	var results []Result
+	var sources []int
 	var tokens []token
-	add := func(found []Result, context []string, thresholds map[string]float64) {
+	add := func(source int, found []Result, context []string, thresholds map[string]float64) {
 		for _, res := range found {
 			if !slices.Contains(entities, res.Entity) {
 				continue
@@ -334,10 +342,12 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 			}
 			if res.Score >= threshold {
 				results = append(results, res)
+				sources = append(sources, source)
 			}
 		}
 	}
-	for _, r := range a.byLanguage[language] {
+	local := a.byLanguage[language]
+	for i, r := range local {
 		if !slices.Contains(entities, r.entity) {
 			continue
 		}
@@ -348,9 +358,9 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 		if err != nil {
 			return nil, err
 		}
-		add(found, r.context, r.thresholds)
+		add(i, found, r.context, r.thresholds)
 	}
-	for _, x := range a.external {
+	for i, x := range a.external {
 		if !slices.ContainsFunc(x.Entities(language), func(e string) bool { return slices.Contains(entities, e) }) {
 			continue
 		}
@@ -358,9 +368,57 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 		if err != nil {
 			return nil, err
 		}
-		add(found, x.Context(language), nil)
+		add(len(local)+i, found, x.Context(language), nil)
+	}
+	if a.ensemble {
+		results = ensemble(original, results, sources, len(local))
 	}
 	return recognizers.Merge(results), nil
+}
+
+func ensemble(text string, results []Result, sources []int, firstExternal int) []Result {
+	var out []Result
+	var runes []rune
+	inWord := func(k int) bool { return k >= 0 && k < len(runes) && (unicode.IsLetter(runes[k]) || unicode.IsDigit(runes[k])) }
+	for i, r := range results {
+		external := sources[i] >= firstExternal
+		agreed, beaten := false, false
+		for j, o := range results {
+			if j == i || o.Start >= r.End || r.Start >= o.End {
+				continue
+			}
+			agreed = agreed || o.Entity == r.Entity && sources[j] != sources[i]
+			beaten = beaten || external && sources[j] < firstExternal && o.Entity != r.Entity && o.Score >= 1
+		}
+		if beaten {
+			continue
+		}
+		if agreed {
+			r.Score = min(r.Score+agreementBoost, 1)
+		}
+		out = append(out, r)
+		if !external {
+			continue
+		}
+		if runes == nil {
+			runes = []rune(text)
+		}
+		needle := string(runes[r.Start:r.End])
+		for at, offset := 0, 0; ; {
+			k := strings.Index(text[at:], needle)
+			if k < 0 {
+				break
+			}
+			offset += utf8.RuneCountInString(text[at : at+k])
+			start, end := offset, offset+r.End-r.Start
+			at += k + len(needle)
+			offset = end
+			if start != r.Start && !inWord(start-1) && !inWord(end) {
+				out = append(out, Result{Entity: r.Entity, Start: start, End: end, Score: r.Score})
+			}
+		}
+	}
+	return out
 }
 
 func (r *localRecognizer) analyze(text string) ([]Result, error) {

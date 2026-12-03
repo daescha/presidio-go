@@ -72,6 +72,11 @@ a, err := analyzer.New(analyzer.WithRecognizers(myNER))
 Its results go through the same entity filter, context enhancement, score threshold and merge as the built-ins, and
 `Analyzer.Entities` lists its entity types. Results from elsewhere can also be combined with `recognizers.Merge`.
 
+`analyzer.WithEnsemble` goes beyond Presidio for NER output.
+When two recognizers report overlapping spans of one entity, it raises their score by 0.1.
+It drops an external result that overlaps a checksum-validated pattern of another entity.
+It also repeats each external result at every whole-word occurrence of the same text.
+
 `Merge` follows Presidio's `remove_duplicates`. A registry entry for an NER recognizer keeps its entities out of
 `Analyzer.Entities`, so a caller sees which entities need an external model.
 
