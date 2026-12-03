@@ -19,7 +19,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/dlclark/regexp2"
+	regexp2 "github.com/dlclark/regexp2/v2"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/daescha/presidio-go/recognizers"
@@ -474,7 +474,7 @@ func (r *localRecognizer) analyze(t *textIndex) ([]Result, error) {
 				if res, ok := r.ibanResult(m, p.score); ok {
 					out = append(out, res)
 				}
-			} else if res, ok := r.score(m.String(), m.Index, m.Index+m.Length, p.score); ok {
+			} else if res, ok := r.score(m.String(), m.RuneIndex, m.RuneIndex+m.RuneLength, p.score); ok {
 				out = append(out, res)
 			}
 		})
@@ -521,7 +521,7 @@ func (p localPattern) matches(t *textIndex, yield func(*regexp2.Match)) error {
 			pos++
 			continue
 		}
-		pos = m.Index + max(m.Length, 1)
+		pos = m.RuneIndex + max(m.RuneLength, 1)
 		yield(m)
 	}
 	return nil
@@ -531,14 +531,14 @@ func (r *localRecognizer) ibanResult(m *regexp2.Match, base float64) (Result, bo
 	groups := m.Groups()
 	runes := []rune(m.String())
 	for g := len(groups) - 1; g >= 1; g-- {
-		end := m.Index + m.Length
-		if c := groups[g].Captures; len(c) > 0 && c[len(c)-1].Index+c[len(c)-1].Length > 0 {
-			end = c[len(c)-1].Index + c[len(c)-1].Length
+		end := m.RuneIndex + m.RuneLength
+		if c := groups[g].Captures; len(c) > 0 && c[len(c)-1].RuneIndex+c[len(c)-1].RuneLength > 0 {
+			end = c[len(c)-1].RuneIndex + c[len(c)-1].RuneLength
 		}
-		if end <= m.Index {
+		if end <= m.RuneIndex {
 			continue
 		}
-		span := string(runes[:min(end-m.Index, len(runes))])
+		span := string(runes[:min(end-m.RuneIndex, len(runes))])
 		score := base
 		switch r.checks.validate(r, span) {
 		case valid:
@@ -547,7 +547,7 @@ func (r *localRecognizer) ibanResult(m *regexp2.Match, base float64) (Result, bo
 			score = 0
 		}
 		if score > 0 {
-			return Result{Entity: r.entity, Start: m.Index, End: end, Score: score}, true
+			return Result{Entity: r.entity, Start: m.RuneIndex, End: end, Score: score}, true
 		}
 	}
 	return Result{}, false

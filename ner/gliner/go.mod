@@ -9,7 +9,7 @@ require (
 )
 
 require (
-	github.com/dlclark/regexp2 v1.12.0 // indirect
+	github.com/dlclark/regexp2/v2 v2.14.0 // indirect
 	github.com/eliben/go-sentencepiece v0.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/gofrs/flock v0.13.2 // indirect
@@ -19,14 +19,14 @@ require (
 	github.com/gomlx/go-huggingface v0.4.44 // indirect
 	github.com/gomlx/go-xla v0.4.37 // indirect
 	github.com/gomlx/gomlx v0.28.43 // indirect
-	github.com/gomlx/onnx-gomlx v0.5.36 // indirect
+	github.com/gomlx/onnx-gomlx v0.5.40 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/knights-analytics/ortgenai v0.3.6 // indirect
 	github.com/microsoft/onnxruntime/go v0.0.0-20261117191608-63163cb01727 // indirect
 	github.com/nyaruka/phonenumbers/v2 v2.1.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d // indirect
+	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
