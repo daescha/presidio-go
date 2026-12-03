@@ -271,7 +271,7 @@ func TestChecksumRecognizersMatchPythonGolden(t *testing.T) {
 		for _, x := range c.Results {
 			want = append(want, Result{Entity: x[0].(string), Start: int(x[1].(float64)), End: int(x[2].(float64)), Score: x[3].(float64)})
 		}
-		got, err := r.analyze(c.Text)
+		got, err := r.analyze(newTextIndex(c.Text))
 		require.NoError(t, err)
 		require.ElementsMatch(t, want, got, "%s %q", c.Recognizer, c.Text)
 	}
@@ -280,7 +280,7 @@ func TestChecksumRecognizersMatchPythonGolden(t *testing.T) {
 func TestContextMatchesSpanishLemmas(t *testing.T) {
 	a := profileAnalyzer(t, "precision")
 	i := slices.IndexFunc(a.byLanguage["es"], func(r *localRecognizer) bool {
-		got, _ := r.analyze("en 23004 hoy")
+		got, _ := r.analyze(newTextIndex("en 23004 hoy"))
 		return r.entity == "LOCATION" && slices.Contains(r.context, "domicilio") && len(got) == 1
 	})
 	require.GreaterOrEqual(t, i, 0)
@@ -290,7 +290,7 @@ func TestContextMatchesSpanishLemmas(t *testing.T) {
 		"Alta cursada con domicilio en 23004 Jaén.":                              true,
 		"No se registró cambio de domicilio. La pieza 24920 está descatalogada.": true,
 	} {
-		results, err := postal.analyze(text)
+		results, err := postal.analyze(newTextIndex(text))
 		require.NoError(t, err)
 		require.Len(t, results, 1, text)
 		require.Equal(t, boosted, supportiveContext(tokenize(text, "es"), results[0].Start, postal.context, "es"), text)

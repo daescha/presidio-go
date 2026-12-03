@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -126,8 +128,40 @@ type recognizerConf struct {
 }
 
 type localPattern struct {
-	re    *regexp2.Regexp
-	score float64
+	re, anchored *regexp2.Regexp
+	gate         *regexp.Regexp
+	fold         bool
+	score        float64
+	tune         *patternTune
+}
+
+const (
+	tuneUndecided = iota
+	tunePlain
+	tuneGated
+	tuneCalls = 64
+)
+
+// patternTune times the first calls with and without the gate and keeps the faster, since both yield the same matches.
+type patternTune struct {
+	calls atomic.Int64
+	mode  atomic.Int32
+	cost  [2]atomic.Int64
+}
+
+func (t *patternTune) record(gated bool, n int64, start time.Time) {
+	cost := &t.cost[0]
+	if gated {
+		cost = &t.cost[1]
+	}
+	cost.Add(int64(time.Since(start)))
+	if n == 2*tuneCalls {
+		mode := int32(tunePlain)
+		if t.cost[1].Load() < t.cost[0].Load() {
+			mode = tuneGated
+		}
+		t.mode.Store(mode)
+	}
 }
 
 type localRecognizer struct {
@@ -274,7 +308,12 @@ func New(opts ...Option) (*Analyzer, error) {
 					return nil, fmt.Errorf("%s pattern %q: %w", class, p.Name, err)
 				}
 				re.MatchTimeout = regexTimeout
-				r.patterns = append(r.patterns, localPattern{re: re, score: p.Score})
+				lp := localPattern{re: re, score: p.Score, tune: &patternTune{}, fold: options&regexp2.IgnoreCase != 0 || strings.Contains(p.Regex, "(?i")}
+				if lp.gate = gateRegex(p.Regex, options&regexp2.IgnoreCase != 0, options&regexp2.Singleline != 0); lp.gate != nil {
+					lp.anchored = regexp2.MustCompile(`\G(?:`+p.Regex+`)`, options)
+					lp.anchored.MatchTimeout = regexTimeout
+				}
+				r.patterns = append(r.patterns, lp)
 			}
 			a.byLanguage[lang.Language] = append(a.byLanguage[lang.Language], r)
 		}
@@ -347,6 +386,7 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 		}
 	}
 	local := a.byLanguage[language]
+	index := newTextIndex(text)
 	for i, r := range local {
 		if !slices.Contains(entities, r.entity) {
 			continue
@@ -354,7 +394,7 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		found, err := r.analyze(text)
+		found, err := r.analyze(index)
 		if err != nil {
 			return nil, err
 		}
@@ -423,24 +463,21 @@ func ensemble(text string, results []Result, sources []int, firstExternal int) [
 	return out
 }
 
-func (r *localRecognizer) analyze(text string) ([]Result, error) {
+func (r *localRecognizer) analyze(t *textIndex) ([]Result, error) {
 	if r.phone != nil {
-		return r.phoneResults(text), nil
+		return r.phoneResults(t.text), nil
 	}
 	var out []Result
 	for _, p := range r.patterns {
-		m, err := p.re.FindStringMatch(text)
-		for ; m != nil && err == nil; m, err = p.re.FindNextMatch(m) {
+		err := p.matches(t, func(m *regexp2.Match) {
 			if r.class == "IbanRecognizer" {
 				if res, ok := r.ibanResult(m, p.score); ok {
 					out = append(out, res)
 				}
-				continue
-			}
-			if res, ok := r.score(m.String(), m.Index, m.Index+m.Length, p.score); ok {
+			} else if res, ok := r.score(m.String(), m.Index, m.Index+m.Length, p.score); ok {
 				out = append(out, res)
 			}
-		}
+		})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", r.class, err)
 		}
@@ -449,6 +486,45 @@ func (r *localRecognizer) analyze(text string) ([]Result, error) {
 		return out, nil
 	}
 	return recognizers.Merge(out), nil
+}
+
+// matches yields the regexp2 matches of p in order; the RE2 gate skips to where a match can start.
+func (p localPattern) matches(t *textIndex, yield func(*regexp2.Match)) error {
+	gated := p.gate != nil && !(p.fold && t.foldUnsafe)
+	if gated {
+		switch p.tune.mode.Load() {
+		case tunePlain:
+			gated = false
+		case tuneUndecided:
+			if n := p.tune.calls.Add(1); n <= 2*tuneCalls {
+				gated = n%2 == 0
+				defer p.tune.record(gated, n, time.Now())
+			}
+		}
+	}
+	for pos := 0; pos <= len(t.runes); {
+		re := p.re
+		if gated {
+			if pos = t.next(p.gate, pos); pos < 0 {
+				return nil
+			}
+			re = p.anchored
+		}
+		m, err := re.FindRunesMatchStartingAt(t.runes, pos)
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			if !gated {
+				return nil
+			}
+			pos++
+			continue
+		}
+		pos = m.Index + max(m.Length, 1)
+		yield(m)
+	}
+	return nil
 }
 
 func (r *localRecognizer) ibanResult(m *regexp2.Match, base float64) (Result, bool) {
