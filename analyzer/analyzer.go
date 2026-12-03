@@ -487,7 +487,8 @@ func tokenize(text, language string) []token {
 		// Italian elisions such as d' and l' are stop words with their apostrophe, which the tokenizer splits off
 		elided := end < len(runes) && (runes[end] == '\'' || runes[end] == '’')
 		punct := !strings.ContainsFunc(lower, func(c rune) bool { return !unicode.IsPunct(c) })
-		tokens = append(tokens, token{start: start, end: end, lower: lower, lemma: strings.ToLower(lemma), keyword: !punct && !stops[lower] && !(elided && stops[lower+"'"]) && strings.ToLower(lemma) != "be" && !strings.Contains(lower, ":")})
+		stop := stops[lower] || elided && stops[lower+"'"]
+		tokens = append(tokens, token{start: start, end: end, lower: lower, lemma: strings.ToLower(lemma), keyword: !punct && !stop && strings.ToLower(lemma) != "be" && !strings.Contains(lower, ":")})
 	}
 	for i := 0; i < len(runes); {
 		j := i
@@ -571,7 +572,9 @@ func supportiveContext(tokens []token, start int, context []string, language str
 	}
 	for _, c := range context {
 		c = strings.ToLower(c)
-		if slices.ContainsFunc(words, func(w string) bool { return language == "ru" && strings.HasPrefix(w, c) || language != "ru" && strings.Contains(w, c) }) {
+		if slices.ContainsFunc(words, func(w string) bool {
+			return language == "ru" && strings.HasPrefix(w, c) || language != "ru" && strings.Contains(w, c)
+		}) {
 			return true
 		}
 	}

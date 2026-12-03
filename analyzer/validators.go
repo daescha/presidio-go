@@ -222,7 +222,9 @@ var recognizerChecks = map[string]checks{
 		if !ok || len(d) != 14 || slices.Equal(d, slices.Repeat(d[:1], 14)) {
 			return invalid
 		}
-		check := func(n int) int { return (11 - weightedSum(d, []int{6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2}[13-n:])%11) % 11 % 10 }
+		check := func(n int) int {
+			return (11 - weightedSum(d, []int{6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2}[13-n:])%11) % 11 % 10
+		}
 		return verdictOf(check(12) == d[12] && check(13) == d[13])
 	}},
 	"BrCpfRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
