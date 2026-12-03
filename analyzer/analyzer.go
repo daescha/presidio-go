@@ -379,7 +379,9 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 func ensemble(text string, results []Result, sources []int, firstExternal int) []Result {
 	var out []Result
 	var runes []rune
-	inWord := func(k int) bool { return k >= 0 && k < len(runes) && (unicode.IsLetter(runes[k]) || unicode.IsDigit(runes[k])) }
+	inWord := func(k int) bool {
+		return k >= 0 && k < len(runes) && (unicode.IsLetter(runes[k]) || unicode.IsDigit(runes[k]))
+	}
 	for i, r := range results {
 		external := sources[i] >= firstExternal
 		agreed, beaten := false, false
