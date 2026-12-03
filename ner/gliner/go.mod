@@ -4,7 +4,8 @@ go 1.27.0
 
 require (
 	github.com/daescha/presidio-go v0.0.0
-	github.com/knights-analytics/hugot v0.0.0
+	github.com/daescha/presidio-go/ner/hugot v0.0.0
+	github.com/knights-analytics/hugot v0.9.0
 )
 
 require (
@@ -37,5 +38,6 @@ require (
 
 replace (
 	github.com/daescha/presidio-go => ../..
+	github.com/daescha/presidio-go/ner/hugot => ../hugot
 	github.com/knights-analytics/hugot => github.com/daescha/hugot v0.8.7-0.20261202220129-dca3782c15ac
 )

@@ -3,10 +3,12 @@ package hugot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/knights-analytics/hugot"
@@ -31,6 +33,7 @@ type config struct {
 	labels                                       map[string]string
 	languages                                    []string
 	minScore                                     float64
+	session                                      *hugot.Session
 }
 
 type Option func(*config)
@@ -58,9 +61,14 @@ func WithMinScore(min float64) Option { return func(c *config) { c.minScore = mi
 
 func WithAggregation(strategy string) Option { return func(c *config) { c.aggregation = strategy } }
 
+// WithSession runs the model in an existing hugot session, which the caller keeps and destroys; threads are then ignored.
+func WithSession(session *hugot.Session) Option { return func(c *config) { c.session = session } }
+
 // Recognizer implements analyzer.Recognizer; it is safe for concurrent use.
 type Recognizer struct {
 	session  *hugot.Session
+	owned    bool
+	name     string
 	pipeline *pipelines.TokenClassificationPipeline
 	cfg      config
 	entities []string
@@ -68,7 +76,9 @@ type Recognizer struct {
 
 var _ analyzer.Recognizer = (*Recognizer)(nil)
 
-// New loads the model; ONNX Runtime allows one session per process, so Close it before calling New again.
+var pipelineID atomic.Uint64
+
+// New loads the model; ONNX Runtime allows one session per process, so share one through WithSession.
 func New(opts ...Option) (*Recognizer, error) {
 	cfg := config{
 		libraryDir: os.Getenv("ORT_LIBRARY_DIR"), aggregation: "SIMPLE",
@@ -77,29 +87,33 @@ func New(opts ...Option) (*Recognizer, error) {
 	for _, o := range opts {
 		o(&cfg)
 	}
-	sessOpts := []options.WithOption{options.WithIntraOpNumThreads(cfg.threads), options.WithInterOpNumThreads(1)}
-	if cfg.libraryDir != "" {
-		sessOpts = append(sessOpts, options.WithOnnxLibraryPath(cfg.libraryDir))
-	}
-	session, err := hugot.NewORTSession(context.Background(), sessOpts...)
-	if err != nil {
-		return nil, fmt.Errorf("ort session: %w", err)
-	}
+	r := &Recognizer{session: cfg.session, cfg: cfg, name: fmt.Sprintf("presidio-hugot-ner-%d", pipelineID.Add(1))}
 	agg := map[string]func() hugot.TokenClassificationOption{
 		"SIMPLE": pipelines.WithSimpleAggregation, "FIRST": pipelines.WithFirstAggregation,
 		"AVERAGE": pipelines.WithAverageAggregation, "MAX": pipelines.WithMaxAggregation,
 	}[cfg.aggregation]
 	if agg == nil {
-		return nil, fmt.Errorf("unknown aggregation %q: %w", cfg.aggregation, session.Destroy())
+		return nil, fmt.Errorf("unknown aggregation %q", cfg.aggregation)
 	}
-	pipeline, err := hugot.NewPipeline(session, hugot.TokenClassificationConfig{
-		ModelPath: cfg.modelPath, Name: "ner", OnnxFilename: cfg.onnxFile,
+	if r.session == nil {
+		sessOpts := []options.WithOption{options.WithIntraOpNumThreads(cfg.threads), options.WithInterOpNumThreads(1)}
+		if cfg.libraryDir != "" {
+			sessOpts = append(sessOpts, options.WithOnnxLibraryPath(cfg.libraryDir))
+		}
+		session, err := hugot.NewORTSession(context.Background(), sessOpts...)
+		if err != nil {
+			return nil, fmt.Errorf("ort session: %w", err)
+		}
+		r.session, r.owned = session, true
+	}
+	pipeline, err := hugot.NewPipeline(r.session, hugot.TokenClassificationConfig{
+		ModelPath: cfg.modelPath, Name: r.name, OnnxFilename: cfg.onnxFile,
 		Options: []hugot.TokenClassificationOption{agg()},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("load %s: %w", cfg.modelPath, errorsJoin(err, session.Destroy()))
+		return nil, fmt.Errorf("load %s: %w", cfg.modelPath, errors.Join(err, r.Close()))
 	}
-	r := &Recognizer{session: session, pipeline: pipeline, cfg: cfg}
+	r.pipeline = pipeline
 	for _, e := range cfg.labels {
 		if !slices.Contains(r.entities, e) {
 			r.entities = append(r.entities, e)
@@ -109,14 +123,15 @@ func New(opts ...Option) (*Recognizer, error) {
 	return r, nil
 }
 
-func errorsJoin(err, closeErr error) error {
-	if closeErr != nil {
-		return fmt.Errorf("%w; destroy: %w", err, closeErr)
+func (r *Recognizer) Close() error {
+	if r.owned {
+		return r.session.Destroy()
 	}
-	return err
+	if r.pipeline == nil {
+		return nil
+	}
+	return r.session.ClosePipeline(r.name)
 }
-
-func (r *Recognizer) Close() error { return r.session.Destroy() }
 
 func (r *Recognizer) Entities(language string) []string {
 	if !slices.Contains(r.cfg.languages, language) {

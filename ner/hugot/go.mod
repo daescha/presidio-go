@@ -15,12 +15,12 @@ require (
 	github.com/eliben/go-sentencepiece v0.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/gofrs/flock v0.13.2 // indirect
-	github.com/gomlx/compute v0.1.33 // indirect
-	github.com/gomlx/compute-onnx v0.1.33 // indirect
+	github.com/gomlx/compute v0.1.37 // indirect
+	github.com/gomlx/compute-onnx v0.1.38 // indirect
 	github.com/gomlx/exceptions v0.0.3 // indirect
-	github.com/gomlx/go-huggingface v0.4.40 // indirect
-	github.com/gomlx/go-xla v0.4.33 // indirect
-	github.com/gomlx/gomlx v0.28.39 // indirect
+	github.com/gomlx/go-huggingface v0.4.44 // indirect
+	github.com/gomlx/go-xla v0.4.37 // indirect
+	github.com/gomlx/gomlx v0.28.43 // indirect
 	github.com/gomlx/onnx-gomlx v0.5.36 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/knights-analytics/ortgenai v0.3.6 // indirect
@@ -37,3 +37,5 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 )
+
+replace github.com/knights-analytics/hugot => github.com/daescha/hugot v0.8.7-0.20261202220129-dca3782c15ac

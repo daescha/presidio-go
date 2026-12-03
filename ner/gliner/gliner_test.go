@@ -10,22 +10,34 @@ import (
 	"testing"
 	"time"
 
+	"github.com/knights-analytics/hugot"
 	"github.com/knights-analytics/hugot/options"
 
 	"github.com/daescha/presidio-go/analyzer"
 	"github.com/daescha/presidio-go/eval"
+	hugotner "github.com/daescha/presidio-go/ner/hugot"
 )
 
-var shared = sync.OnceValues(func() (*Recognizer, error) {
-	deps := filepath.Join(os.Getenv("HOME"), "dev/third_party/hugot-deps")
-	model := cmp.Or(os.Getenv("GLINER_MODEL"), filepath.Join(deps, "onnx-community_gliner_multi-v2.1"))
+var deps = filepath.Join(os.Getenv("HOME"), "dev/third_party/hugot-deps")
+
+var session = sync.OnceValues(func() (*hugot.Session, error) {
 	lib := cmp.Or(os.Getenv("ORT_LIB"), filepath.Join(deps, "ort/lib"))
-	for _, p := range []string{model, lib} {
-		if _, err := os.Stat(p); err != nil {
-			return nil, err
-		}
+	if _, err := os.Stat(lib); err != nil {
+		return nil, err
 	}
-	return New(context.Background(), model, WithSessionOptions(options.WithOnnxLibraryPath(lib)))
+	return hugot.NewORTSession(context.Background(), options.WithOnnxLibraryPath(lib))
+})
+
+var shared = sync.OnceValues(func() (*Recognizer, error) {
+	model := cmp.Or(os.Getenv("GLINER_MODEL"), filepath.Join(deps, "onnx-community_gliner_multi-v2.1"))
+	if _, err := os.Stat(model); err != nil {
+		return nil, err
+	}
+	s, err := session()
+	if err != nil {
+		return nil, err
+	}
+	return New(context.Background(), model, WithSession(s))
 })
 
 func recognizer(tb testing.TB) *Recognizer {
@@ -35,6 +47,32 @@ func recognizer(tb testing.TB) *Recognizer {
 		tb.Skipf("GLiNER model or ORT unavailable: %v", err)
 	}
 	return r
+}
+
+func TestSharedSession(t *testing.T) {
+	r := recognizer(t)
+	model := filepath.Join(deps, "models/distilbert-base-multilingual-cased-ner-hrl")
+	if _, err := os.Stat(model); err != nil {
+		t.Skip(err)
+	}
+	s, _ := session()
+	ner, err := hugotner.New(hugotner.WithModel(model, "model_quantized.onnx"), hugotner.WithSession(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := "Angela Merkel besuchte die Siemens AG in München."
+	for _, rec := range []analyzer.Recognizer{r, ner} {
+		got, err := rec.Analyze(t.Context(), text, "de")
+		if err != nil || len(got) == 0 {
+			t.Errorf("%T: %v %v", rec, got, err)
+		}
+	}
+	if err := ner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Analyze(t.Context(), text, "de"); err != nil || len(got) == 0 {
+		t.Errorf("GLiNER after closing the other pipeline: %v %v", got, err)
+	}
 }
 
 func TestAnalyze(t *testing.T) {
