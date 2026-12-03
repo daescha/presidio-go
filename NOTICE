@@ -22,3 +22,9 @@ This project includes third-party material:
 4. Phone number matching uses github.com/nyaruka/phonenumbers, a Go port of
    Google's libphonenumber, licensed under the MIT License and Apache License 2.0.
    Go modules listed in go.mod keep their own licenses.
+
+5. testdata/eval_gretel.jsonl.gz samples the test split of Gretel's
+   synthetic_pii_finance_multilingual dataset, with labels mapped to Presidio
+   entity types by tools/gen/gen_eval.py.
+   https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual
+   Licensed under the Apache License 2.0; see THIRD_PARTY_LICENSES/LICENSE-apache-2.0.

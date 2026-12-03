@@ -75,6 +75,22 @@ Its results go through the same entity filter, context enhancement, score thresh
 `Merge` follows Presidio's `remove_duplicates`. A registry entry for an NER recognizer keeps its entities out of
 `Analyzer.Entities`, so a caller sees which entities need an external model.
 
+## Evaluation
+
+`eval.Run` scores any `*analyzer.Analyzer`, NER recognizers included, against labelled documents and reports recall,
+precision and analyze time per 1000 runes for each entity type.
+`go test ./eval` fails when a score drops more than 0.005 below `testdata/eval_baseline.json`; `-update` rewrites it.
+Gretel scores read low on precision for entities its labels often omit, such as emails and phone numbers.
+
+- `testdata/eval_gretel.jsonl.gz`: 300 documents per language from Gretel's Apache-2.0 synthetic PII set.
+- ai4privacy's licence restricts commercial use, so its set stays outside the repository.
+  Set `PRESIDIO_EVAL_AI4PRIVACY` to a file `gen_eval.py ai4privacy` wrote to include it.
+
+```sh
+uv run --with pyarrow==22.0.0 tools/gen/gen_eval.py gretel <dir of *_test-*.parquet> --out testdata/eval_gretel.jsonl.gz
+uv run tools/gen/gen_eval.py ai4privacy <validation/*.jsonl> --out /path/outside/repo/ai4privacy.jsonl.gz
+```
+
 ## Regenerating recognizers.json
 
 ```sh

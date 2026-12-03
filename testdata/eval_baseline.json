@@ -1,0 +1,32 @@
+{
+  "gretel": {
+    "CREDIT_CARD": {
+      "recall": 0.3125,
+      "precision": 1
+    },
+    "EMAIL_ADDRESS": {
+      "recall": 0.8936170212765957,
+      "precision": 0.4606741573033708
+    },
+    "IBAN_CODE": {
+      "recall": 0.5945945945945946,
+      "precision": 1
+    },
+    "IP_ADDRESS": {
+      "recall": 1,
+      "precision": 0.7592592592592593
+    },
+    "PHONE_NUMBER": {
+      "recall": 0.863013698630137,
+      "precision": 0.23908918406072105
+    },
+    "US_DRIVER_LICENSE": {
+      "recall": 0.7142857142857143,
+      "precision": 0.0041390728476821195
+    },
+    "US_SSN": {
+      "recall": 0.7333333333333333,
+      "precision": 0.1774193548387097
+    }
+  }
+}
