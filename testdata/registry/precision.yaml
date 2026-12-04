@@ -13,6 +13,11 @@ recognizers:
   supported_languages:
   - en
 - name: CreditCardRecognizer
+  patterns:
+  - name: All Credit Cards with Mastercard 2-series (weak)
+    regex: \b(?!1\d{12}(?!\d))((4\d{3})|(5[0-5]\d{2})|(2[2-7]\d{2})|(6\d{3})|(1\d{3})|(3\d{3}))[- ]?(\d{3,4})[- ]?(\d{3,4})[- ]?(\d{3,5})\b
+    score: 0.3
+  type: predefined
   supported_languages:
   - context:
     - credit
@@ -59,6 +64,67 @@ recognizers:
     - girocard
     - zahlung
     language: de
+  - context:
+    - carte
+    - crédit
+    - credit
+    - bancaire
+    - paiement
+    - visa
+    - mastercard
+    - cc
+    - amex
+    - discover
+    - jcb
+    - diners
+    - maestro
+    - instapayment
+    language: fr
+  - context:
+    - carta
+    - credito
+    - pagamento
+    - visa
+    - mastercard
+    - cc
+    - amex
+    - discover
+    - jcb
+    - diners
+    - maestro
+    - instapayment
+    language: it
+  - context:
+    - creditcard
+    - kaart
+    - betaalkaart
+    - betaling
+    - visa
+    - mastercard
+    - cc
+    - amex
+    - discover
+    - jcb
+    - diners
+    - maestro
+    - instapayment
+    language: nl
+  - context:
+    - kreditkort
+    - kort
+    - kortnummer
+    - betalkort
+    - betalning
+    - visa
+    - mastercard
+    - cc
+    - amex
+    - discover
+    - jcb
+    - diners
+    - maestro
+    - instapayment
+    language: sv
 - name: CryptoRecognizer
 - enabled: true
   name: CustomGLiNERRecognizer
