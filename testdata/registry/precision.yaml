@@ -1,4 +1,6 @@
 global_regex_flags: 26
+score_thresholds:
+  US_SSN: 0.5
 recognizers:
 - name: AuAbnRecognizer
   supported_languages:
