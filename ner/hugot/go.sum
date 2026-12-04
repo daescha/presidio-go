@@ -26,8 +26,6 @@ github.com/clipperhouse/displaywidth v0.11.0 h1:lBc6kY44VFw+TDx4I8opi/EtL9m20WSE
 github.com/clipperhouse/displaywidth v0.11.0/go.mod h1:bkrFNkf81G8HyVqmKGxsPufD3JhNl3dSqnGhOoSD/o0=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
-github.com/daescha/hugot v0.8.7-0.20261202220129-dca3782c15ac h1:2sgnzR3wNfuq7qnhkfA9lzMxt/xlb/athcwGbrCghwk=
-github.com/daescha/hugot v0.8.7-0.20261202220129-dca3782c15ac/go.mod h1:69ojgqv235E/aIiJg6As62ivGkqFYK0n23fiLuVBSlE=
 github.com/dlclark/regexp2/v2 v2.14.0 h1:aNc0ATkJdvROJjOLZmGUZMQQVgP9sMvdnlRdMICP2Ug=
 github.com/dlclark/regexp2/v2 v2.14.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
@@ -64,6 +62,8 @@ github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
 github.com/janpfeifer/go-benchmarks v0.1.1 h1:gLLy07/JrOKSnMWeUxSnjTdhkglgmrNR2IBDnR4kRqw=
 github.com/janpfeifer/go-benchmarks v0.1.1/go.mod h1:5AagXCOUzevvmYFQalcgoa4oWPyH1IkZNckolGWfiSM=
+github.com/knights-analytics/hugot v0.9.0 h1:5qVC4a1HUQElnSHabadwN8cVdBTvWQ/CuC6C/tuKHdY=
+github.com/knights-analytics/hugot v0.9.0/go.mod h1:PEExP5DvuSVZqO9fOcStqEcVx4lqBDsDcnm/PkvwIiU=
 github.com/knights-analytics/ortgenai v0.3.6 h1:6NUoM9zKE1GXznYSp4euvLuhKw5V9+8jMZb6cwW32vk=
 github.com/knights-analytics/ortgenai v0.3.6/go.mod h1:TKJS9xWIv1XPnTydTm6NoUclgcAESWNHJvvCHQzgPHI=
 github.com/lucasb-eyer/go-colorful v1.3.0 h1:2/yBRLdWBZKrf7gB40FoiKfAWYQ0lqNcbuQwVHXptag=

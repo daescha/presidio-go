@@ -37,5 +37,3 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 )
-
-replace github.com/knights-analytics/hugot => github.com/daescha/hugot v0.8.7-0.20261202220129-dca3782c15ac
