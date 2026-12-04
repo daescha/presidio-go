@@ -33,7 +33,7 @@ func datasets() map[string]string {
 func TestRecallDoesNotRegress(t *testing.T) {
 	registry, err := os.ReadFile("../testdata/registry/precision.yaml")
 	require.NoError(t, err)
-	a, err := analyzer.New(analyzer.WithLanguages("en", "de", "es"), analyzer.WithRegistry(registry))
+	a, err := analyzer.New(analyzer.WithLanguages("en", "de", "es", "fr", "it", "nl", "sv"), analyzer.WithRegistry(registry))
 	require.NoError(t, err)
 	baseline := map[string]map[string]score{}
 	if raw, err := os.ReadFile(baselineFile); err == nil {
