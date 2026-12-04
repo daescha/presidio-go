@@ -17,8 +17,8 @@
       "precision": 0.85
     },
     "PHONE_NUMBER": {
-      "recall": 0.8668831168831169,
-      "precision": 0.22455845248107653
+      "recall": 0.8961038961038961,
+      "precision": 0.22348178137651822
     },
     "US_DRIVER_LICENSE": {
       "recall": 0.5714285714285714,
@@ -39,8 +39,8 @@
       "precision": 0.9963963963963964
     },
     "PHONE_NUMBER": {
-      "recall": 0.49539170506912444,
-      "precision": 0.5230024213075061
+      "recall": 0.5103686635944701,
+      "precision": 0.5186480186480187
     },
     "US_DRIVER_LICENSE": {
       "recall": 0.6666666666666666,

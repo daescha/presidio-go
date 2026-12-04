@@ -332,6 +332,33 @@ recognizers:
   supported_languages:
   - en
 - name: PhoneRecognizer
+  supported_regions: [US, GB, DE, FR, IL, IN, CA, BR]
+  supported_languages:
+  - language: en
+- name: PhoneRecognizer
+  supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, AT, CH]
+  supported_languages:
+  - language: de
+- name: PhoneRecognizer
+  supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, MX, AR, CO]
+  supported_languages:
+  - language: es
+- name: PhoneRecognizer
+  supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, BE, CH]
+  supported_languages:
+  - language: fr
+- name: PhoneRecognizer
+  supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, IT, CH]
+  supported_languages:
+  - language: it
+- name: PhoneRecognizer
+  supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, NL, BE]
+  supported_languages:
+  - language: nl
+- name: PhoneRecognizer
+  supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, SE]
+  supported_languages:
+  - language: sv
 - name: SgFinRecognizer
   supported_languages:
   - en
