@@ -492,3 +492,30 @@ func TestEnsemble(t *testing.T) {
 		{Entity: "PERSON", Start: 45, End: 49, Score: 0.7},
 	}, got, "agreement boosts Anna, the repeat inherits it, Annabel stays and the validated card beats PERSON")
 }
+
+func TestSplitTables(t *testing.T) {
+	text := "Intro, one, two\n| Name | Phone |\n|---|---|\n| Jane | 212-555-0123 |\nid,\"card\",city\n1,\"4111\",Rome\nend"
+	got, cells := splitTables(text)
+	require.Equal(t, "Intro, one, two\n\n Name \n Phone \n\n\n---\n---\n\n\n Jane \n 212-555-0123 \n\nid\n\"card\"\ncity\n1\n\"4111\"\nRome\nend", got)
+	headers := map[string]string{}
+	for _, c := range cells {
+		headers[string([]rune(text)[c.start:c.end])] = c.header
+	}
+	require.Equal(t, "Phone", headers[" 212-555-0123 "])
+	require.Equal(t, "card", headers["\"4111\""])
+	require.NotContains(t, headers, " Name ")
+}
+
+func TestWithTablesUsesHeaderAsContext(t *testing.T) {
+	text := "name\tphone\tcity\nJane\t212-555-0123\tParis\n"
+	plain, err := New()
+	require.NoError(t, err)
+	got, err := plain.Analyze(context.Background(), text, "en")
+	require.NoError(t, err)
+	require.Contains(t, got, Result{Entity: "PHONE_NUMBER", Start: 21, End: 33, Score: 0.4})
+	tables, err := New(WithTables())
+	require.NoError(t, err)
+	got, err = tables.Analyze(context.Background(), text, "en")
+	require.NoError(t, err)
+	require.Contains(t, got, Result{Entity: "PHONE_NUMBER", Start: 21, End: 33, Score: 0.75})
+}

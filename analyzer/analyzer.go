@@ -180,6 +180,7 @@ type options struct {
 	registry            []byte
 	external            []Recognizer
 	ensemble            bool
+	tables              bool
 }
 
 // Option configures New.
@@ -201,6 +202,9 @@ func WithRegistry(registry []byte) Option { return func(o *options) { o.registry
 
 // WithEnsemble boosts agreeing recognizers, lets validated patterns win and repeats external results at each occurrence.
 func WithEnsemble() Option { return func(o *options) { o.ensemble = true } }
+
+// WithTables breaks matches at table cell boundaries and lets a column header act as context for its cells.
+func WithTables() Option { return func(o *options) { o.tables = true } }
 
 // Recognizer is an external recognizer, such as an NER model; its results take the built-ins' context, threshold and merge path.
 type Recognizer interface {
@@ -225,6 +229,7 @@ type Analyzer struct {
 	entities   []string
 	external   []Recognizer
 	ensemble   bool
+	tables     bool
 }
 
 func New(opts ...Option) (*Analyzer, error) {
@@ -262,7 +267,7 @@ func New(opts ...Option) (*Analyzer, error) {
 		}
 	}
 
-	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, minScores: registry.ScoreThresholds, entities: o.entities, external: o.external, ensemble: o.ensemble}
+	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, minScores: registry.ScoreThresholds, entities: o.entities, external: o.external, ensemble: o.ensemble, tables: o.tables}
 	for _, conf := range registry.Recognizers {
 		if conf.Enabled != nil && !*conf.Enabled {
 			continue
@@ -359,6 +364,10 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 	if strings.ContainsFunc(text, func(c rune) bool { return c >= '٠' && c <= '٩' || c >= '۰' && c <= '۹' }) {
 		text = asciiDigits.Replace(text)
 	}
+	var cells []tableCell
+	if a.tables {
+		text, cells = splitTables(text)
+	}
 	var results []Result
 	var sources []int
 	var tokens []token
@@ -371,7 +380,8 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 				if tokens == nil {
 					tokens = tokenize(text, language)
 				}
-				if supportiveContext(tokens, res.Start, context, language) {
+				header := slices.IndexFunc(cells, func(c tableCell) bool { return c.start <= res.Start && res.Start < c.end })
+				if supportiveContext(tokens, res.Start, context, language) || header >= 0 && supportiveContext(tokenize(cells[header].header, language), 0, context, language) {
 					res.Score = min(max(res.Score+contextBoost, contextMinScore), 1)
 				}
 			}
