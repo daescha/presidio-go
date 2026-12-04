@@ -28,3 +28,10 @@ This project includes third-party material:
    entity types by tools/gen/gen_eval.py.
    https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual
    Licensed under the Apache License 2.0; see THIRD_PARTY_LICENSES/LICENSE-apache-2.0.
+
+6. testdata/eval_openpii.jsonl.gz samples the validation split of ai4privacy's
+   pii-masking-openpii-1.5m dataset, with labels mapped to Presidio entity types
+   and adjacent name spans merged by tools/gen/gen_eval.py.
+   Copyright (c) 2026 Ai Suisse SA.
+   https://huggingface.co/datasets/ai4privacy/pii-masking-openpii-1.5m
+   Licensed under CC BY 4.0; see THIRD_PARTY_LICENSES/LICENSE-cc-by-4.0.

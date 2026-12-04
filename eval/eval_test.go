@@ -23,7 +23,7 @@ type score struct {
 }
 
 func datasets() map[string]string {
-	sets := map[string]string{"gretel": "../testdata/eval_gretel.jsonl.gz"}
+	sets := map[string]string{"gretel": "../testdata/eval_gretel.jsonl.gz", "openpii": "../testdata/eval_openpii.jsonl.gz"}
 	if p := os.Getenv("PRESIDIO_EVAL_AI4PRIVACY"); p != "" {
 		sets["ai4privacy"] = p
 	}

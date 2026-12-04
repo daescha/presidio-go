@@ -22,6 +22,9 @@ AI4PRIVACY = {
     "DATE": "DATE_TIME", "TIME": "DATE_TIME",
     "TELEPHONENUM": "PHONE_NUMBER", "EMAIL": "EMAIL_ADDRESS", "CREDITCARDNUMBER": "CREDIT_CARD",
 }
+OPENPII = AI4PRIVACY | {"IPV4": "IP_ADDRESS", "IPV6": "IP_ADDRESS", "IBAN": "IBAN_CODE", "URL": "URL", "ORGANISATION": "ORGANIZATION"}
+OPENPII_US = {"SOCIALNUM": "US_SSN", "DRIVERLICENSENUM": "US_DRIVER_LICENSE", "PASSPORTNUM": "US_PASSPORT"}
+OPENPII_LANGUAGES = {"en", "de", "es", "fr", "it", "nl", "sv"}
 
 
 def spans(raw, mapping):
@@ -48,14 +51,33 @@ def ai4privacy(paths):
                 yield {"language": row["language"], "text": row["source_text"], "spans": spans(row["privacy_mask"], AI4PRIVACY)}
 
 
+def openpii(path):
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            row = json.loads(line)
+            if row["language"] not in OPENPII_LANGUAGES:
+                continue
+            text = row["source_text"]
+            merged = []
+            mapping = OPENPII | OPENPII_US if row["region"] == "US" else OPENPII
+            for s in sorted(spans(row["privacy_mask"], mapping), key=lambda s: s["start"]):
+                last = merged[-1] if merged else None
+                if last and s["entity_type"] == last["entity_type"] == "PERSON" and not text[last["end"]:s["start"]].strip():
+                    last["end"] = s["end"]
+                else:
+                    merged.append(s)
+            yield {"language": row["language"], "text": text, "spans": merged}
+
+
 def main():
     p = argparse.ArgumentParser(description="Write a labelled PII eval set as gzipped JSON lines.")
-    p.add_argument("source", choices=["gretel", "ai4privacy"])
-    p.add_argument("input", nargs="+", help="gretel: the directory of test parquet files; ai4privacy: jsonl files")
+    p.add_argument("source", choices=["gretel", "ai4privacy", "openpii"])
+    p.add_argument("input", nargs="+", help="gretel: the directory of test parquet files; ai4privacy: jsonl files; openpii: validation.jsonl")
     p.add_argument("--out", required=True)
     p.add_argument("--per-language", type=int, default=300)
     a = p.parse_args()
-    docs = list(gretel(a.input[0]) if a.source == "gretel" else ai4privacy(a.input))
+    sources = {"gretel": lambda: gretel(a.input[0]), "ai4privacy": lambda: ai4privacy(a.input), "openpii": lambda: openpii(a.input[0])}
+    docs = list(sources[a.source]())
     by_language = {}
     for d in docs:
         by_language.setdefault(d["language"], []).append(d)
