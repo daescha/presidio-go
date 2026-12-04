@@ -221,6 +221,7 @@ type Analyzer struct {
 	byLanguage map[string][]*localRecognizer
 	unported   map[string]map[string]bool
 	threshold  float64
+	minScores  map[string]float64
 	entities   []string
 	external   []Recognizer
 	ensemble   bool
@@ -232,9 +233,10 @@ func New(opts ...Option) (*Analyzer, error) {
 		opt(&o)
 	}
 	var registry struct {
-		SupportedLanguages []string         `yaml:"supported_languages"`
-		GlobalRegexFlags   *int             `yaml:"global_regex_flags"`
-		Recognizers        []recognizerConf `yaml:"recognizers"`
+		SupportedLanguages []string           `yaml:"supported_languages"`
+		GlobalRegexFlags   *int               `yaml:"global_regex_flags"`
+		ScoreThresholds    map[string]float64 `yaml:"score_thresholds"`
+		Recognizers        []recognizerConf   `yaml:"recognizers"`
 	}
 	if o.registry == nil {
 		for _, name := range slices.Sorted(maps.Keys(predefined.Recognizers)) {
@@ -260,7 +262,7 @@ func New(opts ...Option) (*Analyzer, error) {
 		}
 	}
 
-	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, entities: o.entities, external: o.external, ensemble: o.ensemble}
+	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, minScores: registry.ScoreThresholds, entities: o.entities, external: o.external, ensemble: o.ensemble}
 	for _, conf := range registry.Recognizers {
 		if conf.Enabled != nil && !*conf.Enabled {
 			continue
@@ -379,7 +381,7 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 					threshold = a.threshold
 				}
 			}
-			if res.Score >= threshold {
+			if res.Score >= max(threshold, a.minScores[res.Entity]) {
 				results = append(results, res)
 				sources = append(sources, source)
 			}

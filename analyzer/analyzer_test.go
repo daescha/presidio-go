@@ -143,6 +143,7 @@ func TestAnalyzerMatchesPythonGolden(t *testing.T) {
 			all := slices.Concat(covered["en"], covered["de"], covered["es"])
 			a, err = New(WithLanguages("en", "de", "es"), WithEntities(all...), WithRegistry(registry))
 			require.NoError(t, err)
+			a.minScores = nil // Presidio's registry has no top-level score_thresholds
 
 			key := func(r Result) Result { r.Score = 0; return r }
 			compared := 0
@@ -338,6 +339,14 @@ func TestDefaultAnalyzer(t *testing.T) {
 	got, err = only.Analyze(context.Background(), "mail jane@example.com, card 4111 1111 1111 1111", "en")
 	require.NoError(t, err)
 	require.Equal(t, []Result{{Entity: "EMAIL_ADDRESS", Start: 5, End: 21, Score: 1}}, got)
+}
+
+func TestRegistryEntityScoreThresholds(t *testing.T) {
+	a, err := New(WithRegistry([]byte("score_thresholds: {PHONE_NUMBER: 0.5}\nrecognizers: [{name: PhoneRecognizer}]")))
+	require.NoError(t, err)
+	got, err := a.Analyze(context.Background(), "phone 212-555-0123, fax 212-555-0199", "en")
+	require.NoError(t, err)
+	require.Equal(t, []Result{{Entity: "PHONE_NUMBER", Start: 6, End: 18, Score: 0.75}}, got)
 }
 
 func BenchmarkAnalyzer(b *testing.B) {
