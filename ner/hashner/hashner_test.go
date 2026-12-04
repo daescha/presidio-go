@@ -87,17 +87,18 @@ func TestEvalGretel(t *testing.T) {
 	r := recognizer(t, "en", "de", "es")
 	registry, err := os.ReadFile("../../testdata/registry/precision.yaml")
 	require.NoError(t, err)
-	a, err := analyzer.New(analyzer.WithLanguages("en", "de", "es"), analyzer.WithRegistry(registry), analyzer.WithRecognizers(r))
-	require.NoError(t, err)
 	docs, err := eval.Load("../../testdata/eval_gretel.jsonl.gz")
 	require.NoError(t, err)
-	rep, err := eval.Run(context.Background(), a, docs)
-	require.NoError(t, err)
-	t.Logf("gretel\n%s", rep)
-	for _, e := range []string{"PERSON", "LOCATION", "ORGANIZATION"} {
-		if c := rep.Entities[e]; c != nil {
-			t.Logf("%-13s recall %.3f precision %.3f gold %d", e, c.Recall(), c.Precision(), c.Gold)
-		}
+	for name, extra := range map[string][]analyzer.Option{"plain": nil, "ensemble": {analyzer.WithEnsemble()}} {
+		t.Run(name, func(t *testing.T) {
+			opts := append([]analyzer.Option{analyzer.WithLanguages("en", "de", "es"), analyzer.WithRegistry(registry),
+				analyzer.WithRecognizers(r)}, extra...)
+			a, err := analyzer.New(opts...)
+			require.NoError(t, err)
+			rep, err := eval.Run(context.Background(), a, docs)
+			require.NoError(t, err)
+			t.Logf("gretel %s\n%s", name, rep)
+		})
 	}
 }
 
