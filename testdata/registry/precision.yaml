@@ -1,5 +1,7 @@
 global_regex_flags: 26
 score_thresholds:
+  US_DRIVER_LICENSE: 0.3
+  US_PASSPORT: 0.4
   US_SSN: 0.5
 recognizers:
 - name: AuAbnRecognizer
@@ -359,7 +361,6 @@ recognizers:
 - name: UsLicenseRecognizer
   supported_languages:
   - en
-  - es
 - name: UsNpiRecognizer
   supported_languages:
   - en
@@ -367,7 +368,6 @@ recognizers:
 - name: UsPassportRecognizer
   supported_languages:
   - en
-  - es
 - name: UsSsnRecognizer
   supported_languages:
   - en

@@ -21,8 +21,8 @@
       "precision": 0.22455845248107653
     },
     "US_DRIVER_LICENSE": {
-      "recall": 0.7142857142857143,
-      "precision": 0.0041390728476821195
+      "recall": 0.5714285714285714,
+      "precision": 0.0380952380952381
     },
     "US_SSN": {
       "recall": 0.7333333333333333,
@@ -43,12 +43,12 @@
       "precision": 0.5230024213075061
     },
     "US_DRIVER_LICENSE": {
-      "recall": 0.75,
-      "precision": 0.019650655021834062
+      "recall": 0.6666666666666666,
+      "precision": 0.11940298507462686
     },
     "US_PASSPORT": {
-      "recall": 1,
-      "precision": 0.030303030303030304
+      "recall": 0.5,
+      "precision": 0.5
     },
     "US_SSN": {
       "recall": 0.8181818181818182,
