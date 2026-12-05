@@ -115,7 +115,7 @@ func New(opts ...Option) (*Recognizer, error) {
 		}
 		r.session, r.owned = session, true
 	}
-	pipeline, err := hugot.NewPipeline(r.session, hugot.TokenClassificationConfig{
+	pipeline, err := r.session.NewPipeline(hugot.TokenClassificationConfig{
 		ModelPath: cfg.modelPath, Name: r.name, OnnxFilename: cfg.onnxFile,
 		Options: []hugot.TokenClassificationOption{agg()},
 	})

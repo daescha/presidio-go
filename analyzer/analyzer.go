@@ -505,7 +505,7 @@ func (r *localRecognizer) analyze(t *textIndex) ([]Result, error) {
 
 // matches yields the regexp2 matches of p in order; the RE2 gate skips to where a match can start.
 func (p localPattern) matches(t *textIndex, yield func(*regexp2.Match)) error {
-	gated := p.gate != nil && !(p.fold && t.foldUnsafe)
+	gated := p.gate != nil && (!p.fold || !t.foldUnsafe)
 	if gated {
 		switch p.tune.mode.Load() {
 		case tunePlain:
