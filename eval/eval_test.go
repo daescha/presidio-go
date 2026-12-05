@@ -7,9 +7,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/daescha/presidio-go/analyzer"
 )
 
@@ -32,18 +29,28 @@ func datasets() map[string]string {
 
 func TestRecallDoesNotRegress(t *testing.T) {
 	registry, err := os.ReadFile("../testdata/registry/precision.yaml")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a, err := analyzer.New(analyzer.WithLanguages("en", "de", "es", "fr", "it", "nl", "sv"), analyzer.WithRegistry(registry))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	baseline := map[string]map[string]score{}
 	if raw, err := os.ReadFile(baselineFile); err == nil {
-		require.NoError(t, json.Unmarshal(raw, &baseline))
+		if err := json.Unmarshal(raw, &baseline); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for name, path := range datasets() {
 		docs, err := Load(path)
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
 		rep, err := Run(context.Background(), a, docs)
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
 		t.Logf("%s\n%s", name, rep)
 		got := map[string]score{}
 		for e, c := range rep.Entities {
@@ -54,13 +61,21 @@ func TestRecallDoesNotRegress(t *testing.T) {
 			continue
 		}
 		for e, want := range baseline[name] {
-			assert.GreaterOrEqual(t, got[e].Recall, want.Recall-0.005, "%s %s recall", name, e)
-			assert.GreaterOrEqual(t, got[e].Precision, want.Precision-0.005, "%s %s precision", name, e)
+			if got[e].Recall < want.Recall-0.005 {
+				t.Errorf("%s %s recall: got %v, want >= %v", name, e, got[e].Recall, want.Recall-0.005)
+			}
+			if got[e].Precision < want.Precision-0.005 {
+				t.Errorf("%s %s precision: got %v, want >= %v", name, e, got[e].Precision, want.Precision-0.005)
+			}
 		}
 	}
 	if *update {
 		raw, err := json.MarshalIndent(baseline, "", "  ")
-		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(baselineFile, append(raw, '\n'), 0o644))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(baselineFile, append(raw, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

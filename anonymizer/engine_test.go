@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
-
-	"github.com/stretchr/testify/require"
 )
 
 // testdata/gen_golden.py records these cases from presidio_anonymizer with the same deterministic operators.
@@ -21,24 +19,31 @@ var (
 
 func TestEnginePresidioParity(t *testing.T) {
 	raw, err := os.ReadFile("../testdata/anonymize_golden.json")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	type golden struct {
 		Name, Text, Expected string
 		Results              []Result
 	}
 	var g struct{ Anonymize, Deanonymize []golden }
-	require.NoError(t, json.Unmarshal(raw, &g))
-	require.NotEmpty(t, g.Anonymize)
-	require.NotEmpty(t, g.Deanonymize)
+	if err := json.Unmarshal(raw, &g); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Anonymize) == 0 || len(g.Deanonymize) == 0 {
+		t.Fatalf("empty golden: %d anonymize, %d deanonymize", len(g.Anonymize), len(g.Deanonymize))
+	}
 	for _, tc := range g.Anonymize {
 		got, err := Anonymize(tc.Text, tc.Results, map[string]Operator{"DEFAULT": hexOperator})
-		require.NoError(t, err)
-		require.Equal(t, tc.Expected, got, "anonymize %s", tc.Name)
+		if err != nil || got != tc.Expected {
+			t.Fatalf("anonymize %s: got %q, %v, want %q", tc.Name, got, err, tc.Expected)
+		}
 	}
 	for _, tc := range g.Deanonymize {
 		got, err := Deanonymize(tc.Text, tc.Results, map[string]Operator{"DEFAULT": revealOperator})
-		require.NoError(t, err)
-		require.Equal(t, tc.Expected, got, "deanonymize %s", tc.Name)
+		if err != nil || got != tc.Expected {
+			t.Fatalf("deanonymize %s: got %q, %v, want %q", tc.Name, got, err, tc.Expected)
+		}
 	}
 }
 
@@ -50,27 +55,47 @@ func TestOperators(t *testing.T) {
 		{Entity: "EMAIL_ADDRESS", Start: 37, End: 53, Score: 1},
 	}
 	got, err := Anonymize(text, results, map[string]Operator{"CREDIT_CARD": Mask('*', 12, false), "EMAIL_ADDRESS": Redact()})
-	require.NoError(t, err)
-	require.Equal(t, "<PERSON> pays with ************1111 from ", got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "<PERSON> pays with ************1111 from "; got != want {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	got, err = Anonymize(text, results[:1], map[string]Operator{"DEFAULT": Hash(), "CREDIT_CARD": Replace("[card]")})
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sum := sha256.Sum256([]byte("Anna"))
-	require.Equal(t, hex.EncodeToString(sum[:])+" pays with 4111111111111111 from jane@example.com", got)
-	require.Equal(t, "____", must(Mask('_', 9, true)("", "Anna")))
+	if want := hex.EncodeToString(sum[:]) + " pays with 4111111111111111 from jane@example.com"; got != want {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := must(Mask('_', 9, true)("", "Anna")), "____"; got != want {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	got, err = Anonymize(text, results, map[string]Operator{"DEFAULT": Keep()})
-	require.NoError(t, err)
-	require.Equal(t, text, got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := text; got != want {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	custom := func(entity, span string) (string, error) { return strings.ToLower(entity) + ":" + span, nil }
 	got, err = Anonymize(text, results[1:2], map[string]Operator{"CREDIT_CARD": custom})
-	require.NoError(t, err)
-	require.Equal(t, "Anna pays with credit_card:4111111111111111 from jane@example.com", got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Anna pays with credit_card:4111111111111111 from jane@example.com"; got != want {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	boom := errors.New("boom")
 	_, err = Anonymize(text, results, map[string]Operator{"DEFAULT": func(string, string) (string, error) { return "", boom }})
-	require.ErrorIs(t, err, boom)
+	if !errors.Is(err, boom) {
+		t.Fatalf("got %v, want %v", err, boom)
+	}
 }
 
 func must(s string, err error) string {
@@ -92,16 +117,24 @@ func FuzzAnonymize(f *testing.F) {
 		start := utf8.RuneCountInString(prefix)
 		results := []Result{{Entity: "X", Start: start, End: start + utf8.RuneCountInString(secret), Score: 0.9}}
 		got, err := Anonymize(prefix+secret+suffix, results, map[string]Operator{"DEFAULT": hexOperator})
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
 		tagged := "<" + hex.EncodeToString([]byte(secret)) + ">"
-		require.Equal(t, prefix+tagged+suffix, got)
+		if want := prefix + tagged + suffix; got != want {
+			t.Fatalf("got %v, want %v", got, want)
+		}
 		results[0].End = start + utf8.RuneCountInString(tagged)
 		back, err := Deanonymize(got, results, map[string]Operator{"X": func(_, span string) (string, error) {
 			b, err := hex.DecodeString(strings.Trim(span, "<>"))
 			return string(b), err
 		}})
-		require.NoError(t, err)
-		require.Equal(t, prefix+secret+suffix, back)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := back, prefix+secret+suffix; got != want {
+			t.Fatalf("got %v, want %v", got, want)
+		}
 	})
 }
 
@@ -122,33 +155,59 @@ func BenchmarkAnonymize(b *testing.B) {
 
 func TestEncryptDecryptPresidioParity(t *testing.T) {
 	raw, err := os.ReadFile("../testdata/crypto_golden.json")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var cases []struct{ Key, Plain, Python, Go string }
-	require.NoError(t, json.Unmarshal(raw, &cases))
-	require.NotEmpty(t, cases)
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("empty crypto golden")
+	}
 	for _, tc := range cases {
 		dec := Decrypt([]byte(tc.Key))
-		require.Equal(t, tc.Plain, must(dec("", tc.Python)), "python ciphertext, key %d bytes", len(tc.Key))
-		require.Equal(t, tc.Plain, must(dec("", tc.Go)), "go ciphertext, key %d bytes", len(tc.Key))
+		if got, want := must(dec("", tc.Python)), tc.Plain; got != want {
+			t.Fatalf("python ciphertext, key %d bytes: got %v, want %v", len(tc.Key), got, want)
+		}
+		if got, want := must(dec("", tc.Go)), tc.Plain; got != want {
+			t.Fatalf("go ciphertext, key %d bytes: got %v, want %v", len(tc.Key), got, want)
+		}
 		ct := must(Encrypt([]byte(tc.Key))("", tc.Plain))
-		require.NotEqual(t, ct, must(Encrypt([]byte(tc.Key))("", tc.Plain)), "random IV")
-		require.Equal(t, tc.Plain, must(dec("", ct)))
+		if again := must(Encrypt([]byte(tc.Key))("", tc.Plain)); again == ct {
+			t.Fatalf("random IV: got %v twice", ct)
+		}
+		if got, want := must(dec("", ct)), tc.Plain; got != want {
+			t.Fatalf("got %v, want %v", got, want)
+		}
 	}
 
 	key := []byte(cases[0].Key)
 	text := "Anna pays"
 	results := []Result{{Entity: "PERSON", Start: 0, End: 4, Score: 0.85}}
 	enc, err := Anonymize(text, results, map[string]Operator{"PERSON": Encrypt(key)})
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	results[0].End = len(enc) - len(" pays")
 	got, err := Deanonymize(enc, results, map[string]Operator{"PERSON": Decrypt(key)})
-	require.NoError(t, err)
-	require.Equal(t, text, got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := text; got != want {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	_, err = Encrypt([]byte("short"))("", "x")
-	require.Error(t, err)
+	if err == nil {
+		t.Fatal("got nil error, want an error")
+	}
 	_, err = Decrypt(key)("", "not base64!")
-	require.Error(t, err)
+	if err == nil {
+		t.Fatal("got nil error, want an error")
+	}
 	_, err = Decrypt(key)("", "AAAA")
-	require.Error(t, err)
+	if err == nil {
+		t.Fatal("got nil error, want an error")
+	}
 }

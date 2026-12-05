@@ -7,7 +7,6 @@ replace github.com/daescha/presidio-go => ../..
 require (
 	github.com/daescha/presidio-go v0.0.0-00010101000000-000000000000
 	github.com/knights-analytics/hugot v0.9.0
-	github.com/stretchr/testify v1.12.1
 )
 
 require (

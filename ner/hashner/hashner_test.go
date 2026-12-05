@@ -2,13 +2,13 @@ package hashner
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 	"unicode/utf8"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/daescha/presidio-go/analyzer"
 	"github.com/daescha/presidio-go/eval"
@@ -39,64 +39,104 @@ func recognizer(t testing.TB, langs ...string) *Recognizer {
 		}
 	}
 	r, err := New(dirs)
-	if err == ErrNoLibrary {
+	if errors.Is(err, ErrNoLibrary) {
 		t.Skip(err)
 	}
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(r.Close)
 	return r
 }
 
 func TestNoLibraryOrMissingModel(t *testing.T) {
 	_, err := New(map[string]string{"en": "/nonexistent/hashner-model"})
-	require.Error(t, err)
-	if err != ErrNoLibrary {
-		assert.Contains(t, err.Error(), "/nonexistent/hashner-model")
+	if err == nil {
+		t.Fatal("got nil error, want an error")
+	}
+	if !errors.Is(err, ErrNoLibrary) {
+		if !strings.Contains(err.Error(), "/nonexistent/hashner-model") {
+			t.Errorf("%v does not contain %v", err.Error(), "/nonexistent/hashner-model")
+		}
 	}
 }
 
 func TestAnalyze(t *testing.T) {
 	r := recognizer(t, "en")
-	assert.Equal(t, []string{"DATE_TIME", "LOCATION", "NRP", "ORGANIZATION", "PERSON"}, r.Entities("en"))
-	assert.Nil(t, r.Entities("fr"))
-	assert.Nil(t, r.Context("en"))
+	if got, want := r.Entities("en"), []string{"DATE_TIME", "LOCATION", "NRP", "ORGANIZATION", "PERSON"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if r.Entities("fr") != nil {
+		t.Errorf("got %v, want nil", r.Entities("fr"))
+	}
+	if r.Context("en") != nil {
+		t.Errorf("got %v, want nil", r.Context("en"))
+	}
 	text := "Ünal 😀 said Maria Lopez flew from Chicago to Berlin for Siemens."
 	got, err := r.Analyze(context.Background(), text, "en")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	runes := []rune(text)
 	found := map[string]string{}
 	for _, res := range got {
-		assert.LessOrEqual(t, res.End, utf8.RuneCountInString(text))
-		assert.Equal(t, 0.85, res.Score)
+		if res.End > utf8.RuneCountInString(text) {
+			t.Errorf("got %v, want <= %v", res.End, utf8.RuneCountInString(text))
+		}
+		if got, want := res.Score, 0.85; got != want {
+			t.Errorf("got %v, want %v", got, want)
+		}
 		found[string(runes[res.Start:res.End])] = res.Entity
 	}
-	assert.Equal(t, "PERSON", found["Maria Lopez"])
-	assert.Equal(t, "LOCATION", found["Chicago"])
-	assert.Equal(t, "LOCATION", found["Berlin"])
-	assert.Equal(t, "ORGANIZATION", found["Siemens"])
+	if got, want := found["Maria Lopez"], "PERSON"; got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if got, want := found["Chicago"], "LOCATION"; got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if got, want := found["Berlin"], "LOCATION"; got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if got, want := found["Siemens"], "ORGANIZATION"; got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
 	none, err := r.Analyze(context.Background(), text, "fr")
-	require.NoError(t, err)
-	assert.Empty(t, none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(none) != 0 {
+		t.Errorf("got %v, want empty", none)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = r.Analyze(ctx, text, "en")
-	assert.ErrorIs(t, err, context.Canceled)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v, want %v", err, context.Canceled)
+	}
 }
 
 func TestEvalGretel(t *testing.T) {
 	r := recognizer(t, "en", "de", "es")
 	registry, err := os.ReadFile("../../testdata/registry/precision.yaml")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	docs, err := eval.Load("../../testdata/eval_gretel.jsonl.gz")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, extra := range map[string][]analyzer.Option{"plain": nil, "ensemble": {analyzer.WithEnsemble()}} {
 		t.Run(name, func(t *testing.T) {
 			opts := append([]analyzer.Option{analyzer.WithLanguages("en", "de", "es"), analyzer.WithRegistry(registry),
 				analyzer.WithRecognizers(r)}, extra...)
 			a, err := analyzer.New(opts...)
-			require.NoError(t, err)
+			if err != nil {
+				t.Fatal(err)
+			}
 			rep, err := eval.Run(context.Background(), a, docs)
-			require.NoError(t, err)
+			if err != nil {
+				t.Fatal(err)
+			}
 			t.Logf("gretel %s\n%s", name, rep)
 		})
 	}
@@ -105,7 +145,9 @@ func TestEvalGretel(t *testing.T) {
 func BenchmarkAnalyze(b *testing.B) {
 	r := recognizer(b, "en")
 	docs, err := eval.Load("../../testdata/eval_gretel.jsonl.gz")
-	require.NoError(b, err)
+	if err != nil {
+		b.Fatal(err)
+	}
 	var texts []string
 	runes := 0
 	for _, d := range docs {
