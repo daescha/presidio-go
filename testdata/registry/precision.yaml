@@ -366,27 +366,89 @@ recognizers:
 - name: PhoneRecognizer
   supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, AT, CH]
   supported_languages:
-  - language: de
+  - context:
+    - telefon
+    - tel
+    - telefonnummer
+    - handy
+    - mobil
+    - mobilnummer
+    - rufnummer
+    - fax
+    - anrufen
+    - erreichbar
+    language: de
 - name: PhoneRecognizer
   supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, MX, AR, CO]
   supported_languages:
-  - language: es
+  - context:
+    - teléfono
+    - telefono
+    - tel
+    - móvil
+    - movil
+    - celular
+    - número
+    - llamar
+    - fax
+    - contacto
+    language: es
 - name: PhoneRecognizer
   supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, BE, CH]
   supported_languages:
-  - language: fr
+  - context:
+    - téléphone
+    - telephone
+    - tél
+    - tel
+    - portable
+    - mobile
+    - numéro
+    - appeler
+    - fax
+    - joindre
+    language: fr
 - name: PhoneRecognizer
   supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, IT, CH]
   supported_languages:
-  - language: it
+  - context:
+    - telefono
+    - tel
+    - cellulare
+    - numero
+    - chiamare
+    - fax
+    - contatto
+    - recapito
+    language: it
 - name: PhoneRecognizer
   supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, NL, BE]
   supported_languages:
-  - language: nl
+  - context:
+    - telefoon
+    - telefoonnummer
+    - tel
+    - mobiel
+    - gsm
+    - nummer
+    - bellen
+    - fax
+    - bereikbaar
+    language: nl
 - name: PhoneRecognizer
   supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, SE]
   supported_languages:
-  - language: sv
+  - context:
+    - telefon
+    - telefonnummer
+    - tel
+    - mobil
+    - mobilnummer
+    - nummer
+    - ring
+    - fax
+    - nås
+    language: sv
 - name: SePersonnummerRecognizer
   supported_languages:
   - sv
