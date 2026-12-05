@@ -1,1 +1,8 @@
-[]
+[
+{"language": "de", "text": "Telefon 030 1234567 anrufen.", "entity": "PHONE_NUMBER", "start": 8, "end": 19, "python": 0.4, "go": 0.75},
+{"language": "en", "text": "Amex 3782-822463-10005 expires soon; cc 5500000000000004.", "entity": "US_DRIVER_LICENSE", "start": 10, "end": 16, "python": 0.01, "go": null},
+{"language": "en", "text": "Amex 3782-822463-10005 expires soon; cc 5500000000000004.", "entity": "US_DRIVER_LICENSE", "start": 40, "end": 56, "python": 0.01, "go": null},
+{"language": "en", "text": "credit\n4111111111111111\ncard holder\njohn@example.com", "entity": "US_DRIVER_LICENSE", "start": 7, "end": 23, "python": 0.01, "go": null},
+{"language": "es", "text": "TELÉFONO: +34 96 342 88 10\nNIE: Y6190250K\nIBAN: ES0435167515416372184694\nOBSERVACIONES: ninguna\nTELÉFONO: +34 96 342 88 10", "entity": "PHONE_NUMBER", "start": 106, "end": 122, "python": 0.684194028377533, "go": 0.75},
+{"language": "es", "text": "TELÉFONO: +34 96 342 88 10\nNIE: Y6190250K\nIBAN: ES0435167515416372184694\nOBSERVACIONES: NINGUNA\nTELÉFONO: +34 96 342 88 10", "entity": "PHONE_NUMBER", "start": 106, "end": 122, "python": 0.6740761399269104, "go": 0.75}
+]
