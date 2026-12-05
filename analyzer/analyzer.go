@@ -232,6 +232,7 @@ type Analyzer struct {
 	external   []Recognizer
 	ensemble   bool
 	tables     bool
+	yielding   map[string][]string
 }
 
 // New builds an Analyzer from opts and fails on a registry or pattern it cannot load.
@@ -241,10 +242,11 @@ func New(opts ...Option) (*Analyzer, error) {
 		opt(&o)
 	}
 	var registry struct {
-		SupportedLanguages []string           `yaml:"supported_languages"`
-		GlobalRegexFlags   *int               `yaml:"global_regex_flags"`
-		ScoreThresholds    map[string]float64 `yaml:"score_thresholds"`
-		Recognizers        []recognizerConf   `yaml:"recognizers"`
+		SupportedLanguages []string            `yaml:"supported_languages"`
+		GlobalRegexFlags   *int                `yaml:"global_regex_flags"`
+		ScoreThresholds    map[string]float64  `yaml:"score_thresholds"`
+		Recognizers        []recognizerConf    `yaml:"recognizers"`
+		YieldToValidated   map[string][]string `yaml:"yield_to_validated"`
 	}
 	if o.registry == nil {
 		for _, name := range slices.Sorted(maps.Keys(predefined.Recognizers)) {
@@ -270,7 +272,7 @@ func New(opts ...Option) (*Analyzer, error) {
 		}
 	}
 
-	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, minScores: registry.ScoreThresholds, entities: o.entities, external: o.external, ensemble: o.ensemble, tables: o.tables}
+	a := &Analyzer{byLanguage: map[string][]*localRecognizer{}, unported: map[string]map[string]bool{}, threshold: o.threshold, minScores: registry.ScoreThresholds, entities: o.entities, external: o.external, ensemble: o.ensemble, tables: o.tables, yielding: registry.YieldToValidated}
 	for _, conf := range registry.Recognizers {
 		if conf.Enabled != nil && !*conf.Enabled {
 			continue
@@ -289,6 +291,7 @@ func New(opts ...Option) (*Analyzer, error) {
 			case custom:
 				r.class = "PatternRecognizer"
 				r.entity = cmp.Or(conf.SupportedEntity, first(conf.SupportedEntities))
+				r.checks = recognizerChecks[conf.Name]
 			case known && (!def.Custom || ported):
 				r.entity = cmp.Or(conf.SupportedEntity, def.Entity)
 				r.replacementPairs, r.checks = def.ReplacementPairs, recognizerChecks[class]
@@ -371,8 +374,10 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 	if a.tables {
 		text, cells = splitTables(text)
 	}
+	local := a.byLanguage[language]
 	var results []Result
 	var sources []int
+	var checked []bool
 	var tokens []token
 	add := func(source int, found []Result, context []string, thresholds map[string]float64) {
 		for _, res := range found {
@@ -397,10 +402,10 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 			if res.Score >= max(threshold, a.minScores[res.Entity]) {
 				results = append(results, res)
 				sources = append(sources, source)
+				checked = append(checked, source < len(local) && local[source].checks.validate != nil)
 			}
 		}
 	}
-	local := a.byLanguage[language]
 	index := newTextIndex(text)
 	for i, r := range local {
 		if !slices.Contains(entities, r.entity) {
@@ -424,6 +429,20 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 			return nil, err
 		}
 		add(len(local)+i, found, x.Context(language), nil)
+	}
+	if len(a.yielding) > 0 {
+		var kept []Result
+		var keptSources []int
+		for i, r := range results {
+			beaten := false
+			for j, o := range results {
+				beaten = beaten || checked[j] && slices.Contains(a.yielding[r.Entity], o.Entity) && o.Start <= r.Start && r.End <= o.End
+			}
+			if !beaten {
+				kept, keptSources = append(kept, r), append(keptSources, sources[i])
+			}
+		}
+		results, sources = kept, keptSources
 	}
 	if a.ensemble {
 		results = ensemble(original, results, sources, len(local))

@@ -373,6 +373,16 @@ var recognizerChecks = map[string]checks{
 		}
 		return verdictOf(1 <= month && month <= 12 && 1 <= day && day <= 31 && luhn(s))
 	}},
+	"FrNirRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
+		s := strings.Map(func(c rune) rune { return keepIf(c, unicode.IsDigit(c) || c == 'A' || c == 'B') }, strings.ToUpper(text))
+		if len(s) != 15 {
+			return invalid
+		}
+		body := strings.NewReplacer("2A", "19", "2B", "18").Replace(s[:13])
+		n, err := strconv.ParseInt(body, 10, 64)
+		key, errKey := strconv.Atoi(s[13:])
+		return verdictOf(err == nil && errKey == nil && int(97-n%97) == key)
+	}},
 	"SgUenRecognizer": {validate: func(_ *localRecognizer, text string) verdict {
 		return verdictOf(validUen(strings.ToUpper(text)))
 	}},

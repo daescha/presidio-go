@@ -721,3 +721,44 @@ func TestWithTablesUsesHeaderAsContext(t *testing.T) {
 		t.Fatalf("%v does not contain %v", got, Result{Entity: "PHONE_NUMBER", Start: 21, End: 33, Score: 0.75})
 	}
 }
+
+func TestYieldToValidated(t *testing.T) {
+	registry := `
+yield_to_validated: {PHONE_NUMBER: [SE_PERSONNUMMER, FR_NIR]}
+recognizers:
+- name: PhoneRecognizer
+  supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, SE]
+- name: SePersonnummerRecognizer
+- name: FrNirRecognizer
+  type: custom
+  supported_entity: FR_NIR
+  patterns:
+  - name: fr nir
+    regex: \b[1-478][ .-]?\d{2}[ .-]?\d{2}[ .-]?(?:\d{2}|2[AB])[ .-]?\d{3}[ .-]?\d{3}[ .-]?\d{2}\b
+    score: 0.3
+`
+	a, err := New(WithLanguages("sv"), WithRegistry([]byte(registry)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string][]string{
+		"skattenummer 830719-6587":  {"SE_PERSONNUMMER"},
+		"skattenummer 830719-6580":  {"PHONE_NUMBER"},
+		"NIR 2 55 08 14 168 025 38": {"FR_NIR"},
+		"NIR 2 55 08 14 168 025 39": nil,
+		"NIR 2 69 05 2A 123 456 88": {"FR_NIR"},
+	} {
+		got, err := a.Analyze(context.Background(), text, "sv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var entities []string
+		for _, r := range got {
+			entities = append(entities, r.Entity)
+		}
+		slices.Sort(entities)
+		if !slices.Equal(entities, want) {
+			t.Errorf("%q: got %v, want %v", text, got, want)
+		}
+	}
+}
