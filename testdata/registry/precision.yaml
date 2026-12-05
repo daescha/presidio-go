@@ -395,6 +395,7 @@ recognizers:
 - name: UsPassportRecognizer
   supported_languages:
   - en
+  - es
 - name: UsSsnRecognizer
   supported_languages:
   - en
