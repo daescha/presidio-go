@@ -18,6 +18,7 @@ import (
 	"github.com/daescha/presidio-go/analyzer"
 )
 
+// DefaultLabels maps the labels of NER models such as distilbert-base-multilingual-cased-ner-hrl to Presidio entities.
 var DefaultLabels = map[string]string{
 	"PER":  "PERSON",
 	"LOC":  "LOCATION",
@@ -25,6 +26,7 @@ var DefaultLabels = map[string]string{
 	"DATE": "DATE_TIME",
 }
 
+// DefaultLanguages lists the languages that distilbert-base-multilingual-cased-ner-hrl covers.
 var DefaultLanguages = []string{"ar", "de", "en", "es", "fr", "it", "lv", "nl", "pt", "zh"}
 
 type config struct {
@@ -36,8 +38,10 @@ type config struct {
 	session                                      *hugot.Session
 }
 
+// Option configures New.
 type Option func(*config)
 
+// WithModel sets the model directory and the ONNX file name inside it.
 func WithModel(dir, onnxFile string) Option {
 	return func(c *config) { c.modelPath, c.onnxFile = dir, onnxFile }
 }
@@ -45,8 +49,10 @@ func WithModel(dir, onnxFile string) Option {
 // WithLibraryDir sets the directory holding libonnxruntime; it defaults to $ORT_LIBRARY_DIR.
 func WithLibraryDir(dir string) Option { return func(c *config) { c.libraryDir = dir } }
 
+// WithThreads sets the intra-op threads of an owned session; 0 lets ONNX Runtime choose.
 func WithThreads(n int) Option { return func(c *config) { c.threads = n } }
 
+// WithBatch sets how many chunks run per pipeline call; it defaults to 16.
 func WithBatch(n int) Option { return func(c *config) { c.batch = n } }
 
 // WithChunkBytes caps the bytes per chunk so that a chunk stays inside the model's 512-token window.
@@ -55,10 +61,13 @@ func WithChunkBytes(n int) Option { return func(c *config) { c.chunkBytes = n } 
 // WithLabels maps model labels, without their B-/I- prefix, to Presidio entities; unmapped labels are dropped.
 func WithLabels(labels map[string]string) Option { return func(c *config) { c.labels = labels } }
 
+// WithLanguages sets the languages to analyze in place of DefaultLanguages; others return nil.
 func WithLanguages(languages ...string) Option { return func(c *config) { c.languages = languages } }
 
+// WithMinScore drops results scoring below min; it defaults to 0.
 func WithMinScore(min float64) Option { return func(c *config) { c.minScore = min } }
 
+// WithAggregation picks SIMPLE, FIRST, AVERAGE or MAX token aggregation; it defaults to SIMPLE.
 func WithAggregation(strategy string) Option { return func(c *config) { c.aggregation = strategy } }
 
 // WithSession runs the model in an existing hugot session, which the caller keeps and destroys; threads are then ignored.
@@ -123,6 +132,7 @@ func New(opts ...Option) (*Recognizer, error) {
 	return r, nil
 }
 
+// Close destroys an owned session, or else closes this pipeline in the shared session.
 func (r *Recognizer) Close() error {
 	if r.owned {
 		return r.session.Destroy()
@@ -133,6 +143,7 @@ func (r *Recognizer) Close() error {
 	return r.session.ClosePipeline(r.name)
 }
 
+// Entities lists the mapped entities for a configured language, or nil for others.
 func (r *Recognizer) Entities(language string) []string {
 	if !slices.Contains(r.cfg.languages, language) {
 		return nil
@@ -140,8 +151,10 @@ func (r *Recognizer) Entities(language string) []string {
 	return r.entities
 }
 
+// Context returns nil, so the analyzer applies no context boost to these results.
 func (r *Recognizer) Context(string) []string { return nil }
 
+// Analyze splits text into chunks, runs them in batches and maps labels to entities with rune offsets.
 func (r *Recognizer) Analyze(ctx context.Context, text, language string) ([]analyzer.Result, error) {
 	if !slices.Contains(r.cfg.languages, language) || strings.TrimSpace(text) == "" {
 		return nil, nil

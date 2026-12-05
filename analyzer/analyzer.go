@@ -1,3 +1,4 @@
+// Package analyzer finds PII entities in text with Presidio's predefined recognizers ported to Go.
 package analyzer
 
 import (
@@ -212,6 +213,7 @@ type Recognizer interface {
 	Entities(language string) []string
 	// Context lists words near a result that raise its score, as a Presidio recognizer's context does.
 	Context(language string) []string
+	// Analyze returns the entities found in text, with Start and End counted in runes.
 	Analyze(ctx context.Context, text, language string) ([]Result, error)
 }
 
@@ -232,6 +234,7 @@ type Analyzer struct {
 	tables     bool
 }
 
+// New builds an Analyzer from opts and fails on a registry or pattern it cannot load.
 func New(opts ...Option) (*Analyzer, error) {
 	var o options
 	for _, opt := range opts {

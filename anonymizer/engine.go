@@ -1,3 +1,4 @@
+// Package anonymizer replaces, masks, hashes, encrypts or redacts detected spans as Presidio's anonymizer does.
 package anonymizer
 
 import (
@@ -38,10 +39,12 @@ func Keep() Operator {
 	return func(_, text string) (string, error) { return text, nil }
 }
 
+// Redact removes the span, as Presidio's redact operator does.
 func Redact() Operator {
 	return func(string, string) (string, error) { return "", nil }
 }
 
+// Mask replaces up to chars runes with char, counted from the end when fromEnd is set, as Presidio's mask does.
 func Mask(char rune, chars int, fromEnd bool) Operator {
 	return func(_, text string) (string, error) {
 		rs := []rune(text)
@@ -57,6 +60,7 @@ func Mask(char rune, chars int, fromEnd bool) Operator {
 	}
 }
 
+// Hash replaces the span with its hex SHA-256 digest, as Presidio's hash operator does by default.
 func Hash() Operator {
 	return func(_, text string) (string, error) {
 		sum := sha256.Sum256([]byte(text))

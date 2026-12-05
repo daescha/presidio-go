@@ -24,13 +24,18 @@ type Doc struct {
 	Spans    []analyzer.Result `json:"spans"`
 }
 
+// Counts tallies one entity type over a dataset.
 type Counts struct {
-	Gold, Found, Predicted, Correct int
+	Gold      int // Gold counts the expected spans.
+	Found     int // Found counts the expected spans that a result overlaps.
+	Predicted int // Predicted counts the results.
+	Correct   int // Correct counts the results that overlap an expected span.
 }
 
 // Recall is the share of expected spans that a result of the same entity overlaps.
 func (c Counts) Recall() float64 { return ratio(c.Found, c.Gold) }
 
+// Precision is the share of results that overlap an expected span of the same entity.
 func (c Counts) Precision() float64 { return ratio(c.Correct, c.Predicted) }
 
 func ratio(a, b int) float64 {
@@ -40,13 +45,15 @@ func ratio(a, b int) float64 {
 	return float64(a) / float64(b)
 }
 
+// Report holds the counts per entity type and the time spent in Analyze.
 type Report struct {
 	Entities map[string]*Counts
 	Docs     int
 	Runes    int
-	Elapsed  time.Duration
+	Elapsed  time.Duration // Elapsed sums the Analyze calls only.
 }
 
+// Load reads JSON-lines documents from path, gunzipping it when the name ends in .gz.
 func Load(path string) ([]Doc, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -125,6 +132,7 @@ func Run(ctx context.Context, a *analyzer.Analyzer, docs []Doc) (Report, error) 
 	return rep, nil
 }
 
+// String formats recall and precision per entity and the analyze time per 1000 runes.
 func (r Report) String() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-20s %6s %7s %9s\n", "entity", "gold", "recall", "precision")

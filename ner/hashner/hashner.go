@@ -18,14 +18,18 @@ var DefaultMapping = map[string]string{
 	"NORP": "NRP", "DATE": "DATE_TIME", "TIME": "DATE_TIME",
 }
 
+// ErrNoLibrary is returned when the package is built without the hashner tag or without cgo.
 var ErrNoLibrary = errors.New("hashner: built without the hashner tag")
 
+// Option configures New.
 type Option func(*Recognizer)
 
+// WithMapping maps spaCy labels to entities in place of DefaultMapping; unmapped labels are ignored.
 func WithMapping(mapping map[string]string) Option {
 	return func(r *Recognizer) { r.mapping = mapping }
 }
 
+// WithScore sets the score of every result; it defaults to 0.85.
 func WithScore(score float64) Option { return func(r *Recognizer) { r.score = score } }
 
 // Recognizer holds one model per language and serves concurrent Analyze calls until Close.
@@ -69,6 +73,7 @@ func New(dirs map[string]string, opts ...Option) (*Recognizer, error) {
 	return r, nil
 }
 
+// Close frees every model; the Recognizer finds nothing afterwards.
 func (r *Recognizer) Close() {
 	for lang, m := range r.models {
 		m.handle.free()
@@ -76,6 +81,7 @@ func (r *Recognizer) Close() {
 	}
 }
 
+// Entities lists the mapped entities of the model for language, or nil without one.
 func (r *Recognizer) Entities(language string) []string {
 	if m := r.models[language]; m != nil {
 		return slices.Clone(m.entities)
@@ -83,8 +89,10 @@ func (r *Recognizer) Entities(language string) []string {
 	return nil
 }
 
+// Context returns nil, so the analyzer applies no context boost to these results.
 func (r *Recognizer) Context(string) []string { return nil }
 
+// Analyze runs the model for language over text and returns nil for a language without a model.
 func (r *Recognizer) Analyze(ctx context.Context, text, language string) ([]analyzer.Result, error) {
 	m := r.models[language]
 	if m == nil || text == "" {

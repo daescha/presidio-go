@@ -1,3 +1,4 @@
+// Package recognizers embeds Presidio's recognizer data and holds the Result type and Merge that other packages share.
 package recognizers
 
 import (
@@ -6,15 +7,23 @@ import (
 	"slices"
 )
 
+// JSON holds Presidio's predefined recognizers with patterns and context words, plus stop words and lookup tables.
+//
 //go:embed recognizers.json
 var JSON []byte
 
+// ESLemmas is the gzipped spaCy Spanish lemma lookup table.
+//
 //go:embed es_lemma_lookup.json.gz
 var ESLemmas []byte
 
+// ENLemmas is the gzipped spaCy English lemma lookup table.
+//
 //go:embed en_lemma_lookup.json.gz
 var ENLemmas []byte
 
+// ITLemmas is the gzipped spaCy Italian lemma lookup table.
+//
 //go:embed it_lemma_lookup.json.gz
 var ITLemmas []byte
 

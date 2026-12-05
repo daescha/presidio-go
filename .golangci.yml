@@ -5,8 +5,14 @@ linters:
     - errorlint
     - gocritic
     - misspell
+    - revive
     - unconvert
     - usestdlibvars
+  settings:
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
 formatters:
   enable:
     - gofmt
