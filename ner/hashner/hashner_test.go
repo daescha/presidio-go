@@ -15,7 +15,7 @@ import (
 )
 
 var candidates = map[string][]string{
-	"en": {"en_core_web_lg", "en_core_web_md", "en_core_web_sm"},
+	"en": {"hashner-en-pii", "hashner-en-pii-small", "en_core_web_lg", "en_core_web_md", "en_core_web_sm"},
 	"de": {"de_core_news_lg", "de_core_news_md", "de_core_news_sm"},
 	"es": {"es_core_news_lg", "es_core_news_md", "es_core_news_sm"},
 }
@@ -72,7 +72,7 @@ func TestAnalyze(t *testing.T) {
 	if r.Context("en") != nil {
 		t.Errorf("got %v, want nil", r.Context("en"))
 	}
-	text := "Ünal 😀 said Maria Lopez flew from Chicago to Berlin for Siemens."
+	text := "Ünal 😀 said Maria Lopez flew from Chicago to Berlin for Siemens AG."
 	got, err := r.Analyze(context.Background(), text, "en")
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestAnalyze(t *testing.T) {
 	if got, want := found["Berlin"], "LOCATION"; got != want {
 		t.Errorf("got %v, want %v", got, want)
 	}
-	if got, want := found["Siemens"], "ORGANIZATION"; got != want {
+	if got, want := found["Siemens AG"], "ORGANIZATION"; got != want {
 		t.Errorf("got %v, want %v", got, want)
 	}
 	none, err := r.Analyze(context.Background(), text, "fr")
