@@ -18,7 +18,7 @@
     },
     "PHONE_NUMBER": {
       "recall": 0.8961038961038961,
-      "precision": 0.22348178137651822
+      "precision": 0.22402597402597402
     },
     "US_DRIVER_LICENSE": {
       "recall": 0.5714285714285714,
@@ -40,11 +40,11 @@
     },
     "PHONE_NUMBER": {
       "recall": 0.5103686635944701,
-      "precision": 0.5186480186480187
+      "precision": 0.5223004694835681
     },
     "US_DRIVER_LICENSE": {
       "recall": 0.6666666666666666,
-      "precision": 0.11940298507462686
+      "precision": 0.14545454545454545
     },
     "US_PASSPORT": {
       "recall": 0.5,
