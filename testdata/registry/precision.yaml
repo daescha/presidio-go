@@ -1,4 +1,6 @@
 global_regex_flags: 26
+yield_to_validated:
+  PHONE_NUMBER: [DE_TAX_ID, ES_NIE, ES_NIF, FR_NIR, IT_FISCAL_CODE, NL_BSN, SE_PERSONNUMMER]
 score_thresholds:
   US_DRIVER_LICENSE: 0.3
   US_PASSPORT: 0.4
@@ -187,6 +189,9 @@ recognizers:
     - postfach
     language: de
   type: custom
+- name: DeTaxIdRecognizer
+  supported_languages:
+  - de
 - name: DeUpperCaseNameRecognizer
   patterns:
   - name: de upper case name (weak)
@@ -303,6 +308,23 @@ recognizers:
     - candidato
     language: es
   type: custom
+- name: FrNirRecognizer
+  patterns:
+  - name: fr nir
+    regex: \b[1-478][ .-]?\d{2}[ .-]?\d{2}[ .-]?(?:\d{2}|2[AB])[ .-]?\d{3}[ .-]?\d{3}[ .-]?\d{2}\b
+    score: 0.3
+  supported_entity: FR_NIR
+  supported_languages:
+  - context:
+    - nir
+    - sécurité sociale
+    - securite sociale
+    - numéro de sécu
+    - insee
+    - assuré
+    - assure
+    language: fr
+  type: custom
 - name: IbanRecognizer
 - name: InAadhaarRecognizer
   supported_languages:
@@ -321,6 +343,9 @@ recognizers:
 - name: InVoterRecognizer
   supported_languages:
   - en
+- name: ItFiscalCodeRecognizer
+  supported_languages:
+  - it
 - name: IpRecognizer
 - name: MacAddressRecognizer
 - name: MedicalLicenseRecognizer
@@ -331,6 +356,9 @@ recognizers:
 - name: NhsRecognizer
   supported_languages:
   - en
+- name: NlBsnRecognizer
+  supported_languages:
+  - nl
 - name: PhoneRecognizer
   supported_regions: [US, GB, DE, FR, IL, IN, CA, BR]
   supported_languages:
@@ -359,6 +387,9 @@ recognizers:
   supported_regions: [US, GB, DE, FR, IL, IN, CA, BR, SE]
   supported_languages:
   - language: sv
+- name: SePersonnummerRecognizer
+  supported_languages:
+  - sv
 - name: SgFinRecognizer
   supported_languages:
   - en
