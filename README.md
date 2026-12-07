@@ -113,14 +113,11 @@ Gretel scores read low on precision for entities its labels often omit, such as 
 
 - `testdata/eval_gretel.jsonl.gz`: 300 documents per language from Gretel's Apache-2.0 synthetic PII set.
 - `testdata/eval_openpii.jsonl.gz`: 300 documents per language from the validation split of ai4privacy's CC-BY-4.0 openpii set.
-- ai4privacy's pii-masking-400k licence restricts commercial use, so its set stays outside the repository.
-  Set `PRESIDIO_EVAL_AI4PRIVACY` to a file `gen_eval.py ai4privacy` wrote to include it.
 
 ```sh
 uv run --with pyarrow==22.0.0 tools/gen/gen_eval.py gretel <dir of *_test-*.parquet> --out testdata/eval_gretel.jsonl.gz
 uv run --with huggingface_hub hf download ai4privacy/pii-masking-openpii-1.5m data/validation.jsonl --repo-type dataset --local-dir <dir>
 uv run tools/gen/gen_eval.py openpii <dir>/data/validation.jsonl --out testdata/eval_openpii.jsonl.gz
-uv run tools/gen/gen_eval.py ai4privacy <validation/*.jsonl> --out /path/outside/repo/ai4privacy.jsonl.gz
 ```
 
 ## Regenerating recognizers.json

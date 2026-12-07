@@ -43,14 +43,6 @@ def gretel(directory):
             yield {"language": language, "text": row["generated_text"], "spans": spans(json.loads(row["pii_spans"]), mapping)}
 
 
-def ai4privacy(paths):
-    for path in paths:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                row = json.loads(line)
-                yield {"language": row["language"], "text": row["source_text"], "spans": spans(row["privacy_mask"], AI4PRIVACY)}
-
-
 def openpii(path):
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -71,12 +63,12 @@ def openpii(path):
 
 def main():
     p = argparse.ArgumentParser(description="Write a labelled PII eval set as gzipped JSON lines.")
-    p.add_argument("source", choices=["gretel", "ai4privacy", "openpii"])
-    p.add_argument("input", nargs="+", help="gretel: the directory of test parquet files; ai4privacy: jsonl files; openpii: validation.jsonl")
+    p.add_argument("source", choices=["gretel", "openpii"])
+    p.add_argument("input", nargs="+", help="gretel: the directory of test parquet files; openpii: validation.jsonl")
     p.add_argument("--out", required=True)
     p.add_argument("--per-language", type=int, default=300)
     a = p.parse_args()
-    sources = {"gretel": lambda: gretel(a.input[0]), "ai4privacy": lambda: ai4privacy(a.input), "openpii": lambda: openpii(a.input[0])}
+    sources = {"gretel": lambda: gretel(a.input[0]), "openpii": lambda: openpii(a.input[0])}
     docs = list(sources[a.source]())
     by_language = {}
     for d in docs:
