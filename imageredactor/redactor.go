@@ -12,6 +12,7 @@ import (
 	"github.com/daescha/presidio-go/analyzer"
 )
 
+// Word is one OCR word and its pixel bounds.
 type Word struct {
 	Text string
 	Box  image.Rectangle

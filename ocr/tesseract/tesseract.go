@@ -14,6 +14,7 @@ import (
 // OCR reads words in the given Tesseract languages, such as "eng" or "deu".
 type OCR struct{ Languages []string }
 
+// Words runs Tesseract on img and returns its words with their bounding boxes.
 func (o OCR) Words(_ context.Context, img image.Image) ([]imageredactor.Word, error) {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
