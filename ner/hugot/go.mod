@@ -6,7 +6,7 @@ replace github.com/daescha/presidio-go => ../..
 
 require (
 	github.com/daescha/presidio-go v0.0.0-00010101000000-000000000000
-	github.com/knights-analytics/hugot v0.9.0
+	github.com/knights-analytics/hugot v0.9.1-0.20261206151908-aad264c2b591
 )
 
 require (
@@ -14,20 +14,20 @@ require (
 	github.com/eliben/go-sentencepiece v0.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/gofrs/flock v0.13.2 // indirect
-	github.com/gomlx/compute v0.1.37 // indirect
-	github.com/gomlx/compute-onnx v0.1.38 // indirect
+	github.com/gomlx/compute v0.1.40 // indirect
+	github.com/gomlx/compute-onnx v0.1.41 // indirect
 	github.com/gomlx/exceptions v0.0.3 // indirect
-	github.com/gomlx/go-huggingface v0.4.44 // indirect
-	github.com/gomlx/go-xla v0.4.37 // indirect
-	github.com/gomlx/gomlx v0.28.43 // indirect
-	github.com/gomlx/onnx-gomlx v0.5.40 // indirect
+	github.com/gomlx/go-huggingface v0.4.47 // indirect
+	github.com/gomlx/go-xla v0.4.40 // indirect
+	github.com/gomlx/gomlx v0.28.46 // indirect
+	github.com/gomlx/onnx-gomlx v0.5.43 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/knights-analytics/ortgenai v0.3.6 // indirect
 	github.com/microsoft/onnxruntime/go v0.0.0-20261117191608-63163cb01727 // indirect
 	github.com/nyaruka/phonenumbers/v2 v2.1.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
+	golang.org/x/exp v0.0.0-20261204235906-32bfc6760be1 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

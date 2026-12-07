@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -26,6 +27,9 @@ var DefaultLabels = map[string]string{
 	"DATE": "DATE_TIME",
 }
 
+// DefaultGLiNERLabels maps the zero-shot labels that WithGLiNER asks the model for to Presidio entities.
+var DefaultGLiNERLabels = map[string]string{"person": "PERSON", "location": "LOCATION", "organization": "ORGANIZATION"}
+
 // DefaultLanguages lists the languages that distilbert-base-multilingual-cased-ner-hrl covers.
 var DefaultLanguages = []string{"ar", "de", "en", "es", "fr", "it", "lv", "nl", "pt", "zh"}
 
@@ -35,6 +39,7 @@ type config struct {
 	labels                                       map[string]string
 	languages                                    []string
 	minScore                                     float64
+	gliner                                       bool
 	session                                      *hugot.Session
 }
 
@@ -67,6 +72,14 @@ func WithLanguages(languages ...string) Option { return func(c *config) { c.lang
 // WithMinScore drops results scoring below min; it defaults to 0.
 func WithMinScore(min float64) Option { return func(c *config) { c.minScore = min } }
 
+// WithGLiNER loads a GLiNER model that finds the keys of labels, or of DefaultGLiNERLabels when nil, zero-shot.
+func WithGLiNER(labels map[string]string) Option {
+	if labels == nil {
+		labels = DefaultGLiNERLabels
+	}
+	return func(c *config) { c.gliner, c.labels = true, labels }
+}
+
 // WithAggregation picks SIMPLE, FIRST, AVERAGE or MAX token aggregation; it defaults to SIMPLE.
 func WithAggregation(strategy string) Option { return func(c *config) { c.aggregation = strategy } }
 
@@ -79,6 +92,7 @@ type Recognizer struct {
 	owned    bool
 	name     string
 	pipeline *pipelines.TokenClassificationPipeline
+	gliner   *pipelines.GLiNERPipeline
 	cfg      config
 	entities []string
 }
@@ -115,14 +129,24 @@ func New(opts ...Option) (*Recognizer, error) {
 		}
 		r.session, r.owned = session, true
 	}
-	pipeline, err := r.session.NewPipeline(hugot.TokenClassificationConfig{
-		ModelPath: cfg.modelPath, Name: r.name, OnnxFilename: cfg.onnxFile,
-		Options: []hugot.TokenClassificationOption{agg()},
-	})
+	var err error
+	if cfg.gliner {
+		opts := []hugot.GLiNEROption{pipelines.WithGLiNERLabels(slices.Sorted(maps.Keys(cfg.labels))...)}
+		if cfg.minScore > 0 {
+			opts = append(opts, pipelines.WithGLiNERThreshold(float32(cfg.minScore)))
+		}
+		r.gliner, err = hugot.NewPipeline(r.session, hugot.GLiNERConfig{
+			ModelPath: cfg.modelPath, Name: r.name, OnnxFilename: cfg.onnxFile, Options: opts,
+		})
+	} else {
+		r.pipeline, err = hugot.NewPipeline(r.session, hugot.TokenClassificationConfig{
+			ModelPath: cfg.modelPath, Name: r.name, OnnxFilename: cfg.onnxFile,
+			Options: []hugot.TokenClassificationOption{agg()},
+		})
+	}
 	if err != nil {
 		return nil, fmt.Errorf("load %s: %w", cfg.modelPath, errors.Join(err, r.Close()))
 	}
-	r.pipeline = pipeline
 	for _, e := range cfg.labels {
 		if !slices.Contains(r.entities, e) {
 			r.entities = append(r.entities, e)
@@ -137,7 +161,7 @@ func (r *Recognizer) Close() error {
 	if r.owned {
 		return r.session.Destroy()
 	}
-	if r.pipeline == nil {
+	if r.pipeline == nil && r.gliner == nil {
 		return nil
 	}
 	return r.session.ClosePipeline(r.name)
@@ -159,12 +183,24 @@ func (r *Recognizer) Analyze(ctx context.Context, text, language string) ([]anal
 	if !slices.Contains(r.cfg.languages, language) || strings.TrimSpace(text) == "" {
 		return nil, nil
 	}
-	chunks, offsets := split(text, r.cfg.chunkBytes)
 	var results []analyzer.Result
 	toRune := func(b int) int { return b }
 	if !isASCII(text) {
 		toRune = runeIndex(text)
 	}
+	if r.gliner != nil {
+		out, err := r.gliner.RunWithLabels(ctx, []string{text}, r.gliner.Labels)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range out.Entities[0] {
+			if entity, ok := r.cfg.labels[e.Label]; ok {
+				results = append(results, analyzer.Result{Entity: entity, Start: toRune(e.Start), End: toRune(e.End), Score: float64(e.Score)})
+			}
+		}
+		return results, nil
+	}
+	chunks, offsets := split(text, r.cfg.chunkBytes)
 	for i := 0; i < len(chunks); i += r.cfg.batch {
 		end := min(i+r.cfg.batch, len(chunks))
 		out, err := r.pipeline.RunPipeline(ctx, chunks[i:end])

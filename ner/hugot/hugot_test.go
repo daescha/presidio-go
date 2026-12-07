@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,10 @@ func newTestRecognizer(t testing.TB, opts ...Option) *Recognizer {
 	deps := filepath.Join(home, "dev/third_party/hugot-deps")
 	model := env("HUGOT_NER_MODEL", filepath.Join(deps, "models/distilbert-base-multilingual-cased-ner-hrl"))
 	onnx := env("HUGOT_NER_ONNX", "model_quantized.onnx")
+	if slices.ContainsFunc(opts, func(o Option) bool { c := config{}; o(&c); return c.gliner }) {
+		model = env("HUGOT_GLINER_MODEL", filepath.Join(deps, "models/onnx-community_gliner_multi-v2.1"))
+		onnx = env("HUGOT_GLINER_ONNX", "onnx/model.onnx")
+	}
 	lib := env("ORT_LIBRARY_DIR", filepath.Join(deps, "ort/lib"))
 	for _, p := range []string{filepath.Join(model, onnx), filepath.Join(lib, "libonnxruntime.so")} {
 		if _, err := os.Stat(p); err != nil {
@@ -74,6 +79,26 @@ func TestAnalyze(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Errorf("got %v, want empty", got)
+	}
+}
+
+func TestGLiNER(t *testing.T) {
+	r := newTestRecognizer(t, WithGLiNER(nil))
+	text := "Grüße! Angela Merkel besuchte Siemens in München."
+	got, err := r.Analyze(context.Background(), text, "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]string{}
+	for _, res := range got {
+		found[string([]rune(text)[res.Start:res.End])] = res.Entity
+	}
+	want := map[string]string{"Angela Merkel": "PERSON", "Siemens": "ORGANIZATION", "München": "LOCATION"}
+	if !reflect.DeepEqual(found, want) {
+		t.Errorf("got %v, want %v", found, want)
+	}
+	if got, want := r.Entities("de"), []string{"LOCATION", "ORGANIZATION", "PERSON"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
