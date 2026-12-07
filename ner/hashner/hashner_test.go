@@ -16,8 +16,8 @@ import (
 
 var candidates = map[string][]string{
 	"en": {"hashner-en-pii", "hashner-en-pii-small", "en_core_web_lg", "en_core_web_md", "en_core_web_sm"},
-	"de": {"de_core_news_lg", "de_core_news_md", "de_core_news_sm"},
-	"es": {"es_core_news_lg", "es_core_news_md", "es_core_news_sm"},
+	"de": {"hashner-de-pii", "hashner-de-pii-small", "de_core_news_lg", "de_core_news_md", "de_core_news_sm"},
+	"es": {"hashner-es-pii", "xx_ent_wiki_sm", "es_core_news_lg", "es_core_news_md", "es_core_news_sm"},
 }
 
 // recognizer loads the exports under $HASHNER_MODELS and skips when the library or an export is missing.
