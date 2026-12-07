@@ -363,9 +363,59 @@ func (a *Analyzer) Entities(language string) []string {
 	return slices.Compact(out)
 }
 
+// CallOption configures one Analyze call.
+type CallOption func(*call)
+
+type call struct {
+	allow []string
+	deny  map[string][]string
+}
+
+// AllowList drops results whose matched text equals one of words.
+func AllowList(words ...string) CallOption {
+	return func(c *call) {
+		for _, w := range words {
+			c.allow = append(c.allow, `(?-i:`+regexp2.Escape(w)+`)`)
+		}
+	}
+}
+
+// AllowListRegex drops results whose matched text fully matches one of patterns.
+func AllowListRegex(patterns ...string) CallOption {
+	return func(c *call) {
+		for _, p := range patterns {
+			c.allow = append(c.allow, `(?:`+p+`)`)
+		}
+	}
+}
+
+// DenyList reports every whole-word, case-insensitive occurrence of words as entity with score 1.
+func DenyList(entity string, words ...string) CallOption {
+	return func(c *call) {
+		if c.deny == nil {
+			c.deny = map[string][]string{}
+		}
+		c.deny[entity] = append(c.deny[entity], words...)
+	}
+}
+
 // Analyze runs the recognizers for language over text and stops early when ctx ends.
-func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result, error) {
+func (a *Analyzer) Analyze(ctx context.Context, text, language string, opts ...CallOption) ([]Result, error) {
+	var c call
+	for _, o := range opts {
+		o(&c)
+	}
+	var allow *regexp2.Regexp
+	if len(c.allow) > 0 {
+		var err error
+		if allow, err = regexp2.Compile(`\A(?:`+strings.Join(c.allow, "|")+`)\z`, regexp2.Multiline|regexp2.Singleline|regexp2.IgnoreCase); err != nil {
+			return nil, fmt.Errorf("allow list: %w", err)
+		}
+	}
 	entities := orSlice(a.entities, a.Entities(language))
+	if len(a.entities) == 0 {
+		entities = slices.AppendSeq(slices.Clone(entities), maps.Keys(c.deny))
+	}
 	original := text
 	if strings.ContainsFunc(text, func(c rune) bool { return c >= '٠' && c <= '٩' || c >= '۰' && c <= '۹' }) {
 		text = asciiDigits.Replace(text)
@@ -429,6 +479,25 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string) ([]Result
 			return nil, err
 		}
 		add(len(local)+i, found, x.Context(language), nil)
+	}
+	for entity, words := range c.deny {
+		quoted := make([]string, len(words))
+		for i, w := range words {
+			quoted[i] = regexp2.Escape(w)
+		}
+		re := regexp2.MustCompile(`(?:^|(?<=\W))(?:`+strings.Join(quoted, "|")+`)(?:(?=\W)|$)`, regexp2.Multiline|regexp2.Singleline|regexp2.IgnoreCase)
+		var found []Result
+		for m, _ := re.FindStringMatch(original); m != nil; m, _ = re.FindNextMatch(m) {
+			found = append(found, Result{Entity: entity, Start: m.RuneIndex, End: m.RuneIndex + m.RuneLength, Score: 1})
+		}
+		add(len(local)+len(a.external), found, nil, nil)
+	}
+	if allow != nil {
+		runes := []rune(original)
+		results = slices.DeleteFunc(results, func(r Result) bool {
+			ok, _ := allow.MatchString(string(runes[r.Start:r.End]))
+			return ok
+		})
 	}
 	if len(a.yielding) > 0 {
 		var kept []Result

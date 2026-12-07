@@ -762,3 +762,44 @@ recognizers:
 		}
 	}
 }
+
+func TestAllowAndDenyLists(t *testing.T) {
+	a, err := New(WithEntities("EMAIL_ADDRESS", "ORGANIZATION"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, text := context.Background(), "Grüße an jane@example.com und bob@example.com von ACME, nicht acmeco."
+	got, err := a.Analyze(ctx, text, "en", AllowList("jane@example.com"), DenyList("ORGANIZATION", "acme", "Grüße"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Result{
+		{Entity: "ORGANIZATION", Start: 0, End: 5, Score: 1},
+		{Entity: "EMAIL_ADDRESS", Start: 30, End: 45, Score: 1},
+		{Entity: "ORGANIZATION", Start: 50, End: 54, Score: 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	got, err = a.Analyze(ctx, text, "en", AllowListRegex(`.*@example\.com`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("got %v, want none", got)
+	}
+	if _, err = a.Analyze(ctx, text, "en", AllowListRegex("(")); err == nil {
+		t.Fatal("want an error for an invalid allow pattern")
+	}
+	all, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = all.Analyze(ctx, "ask Initech", "en", DenyList("COMPETITOR", "initech"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Result{{Entity: "COMPETITOR", Start: 4, End: 11, Score: 1}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
