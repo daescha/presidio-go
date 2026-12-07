@@ -838,3 +838,23 @@ func TestExplain(t *testing.T) {
 		t.Fatalf("deny list: %+v", e)
 	}
 }
+
+func TestAnalyzeFields(t *testing.T) {
+	a, err := New(WithEntities("EMAIL_ADDRESS", "US_SSN", "CREDIT_CARD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := []map[string]any{
+		{"id": 1, "mail": "ann@example.com", "user": map[string]any{"ssn": "536-22-1234", "cards": []any{"4111 1111 1111 1111"}}},
+		{"id": 2, "mail": "bob@example.com", "user": map[string]any{"ssn": "none", "cards": []any{"5555 5555 5555 4444"}}},
+		{"id": 3, "mail": "4111 1111 1111 1111", "note": "hello"},
+	}
+	got, err := a.AnalyzeFields(context.Background(), records, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"mail": "EMAIL_ADDRESS", "user.ssn": "US_SSN", "user.cards": "CREDIT_CARD"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

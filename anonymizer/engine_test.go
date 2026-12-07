@@ -211,3 +211,19 @@ func TestEncryptDecryptPresidioParity(t *testing.T) {
 		t.Fatal("got nil error, want an error")
 	}
 }
+
+func TestAnonymizeFields(t *testing.T) {
+	records := []map[string]any{
+		{"id": 1, "mail": "ann@example.com", "user": map[string]any{"cards": []any{"4111 1111 1111 1111", 7}}},
+		{"mail": "bob@example.com"},
+	}
+	fields := map[string]string{"mail": "EMAIL_ADDRESS", "user.cards": "CREDIT_CARD"}
+	if err := AnonymizeFields(records, fields, map[string]Operator{"CREDIT_CARD": Mask('*', 12, false)}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(records)
+	want := `[{"id":1,"mail":"\u003cEMAIL_ADDRESS\u003e","user":{"cards":["************11 1111","*"]}},{"mail":"\u003cEMAIL_ADDRESS\u003e"}]`
+	if string(got) != want {
+		t.Fatalf("got %s\nwant %s", got, want)
+	}
+}
