@@ -91,6 +91,9 @@ fills the boxes of matched words. It returns the filled boxes too, for review. T
 
 The `dicomredactor` module follows `DicomImageRedactorEngine`: names and IDs from text tags join a `PERSON` deny list, and
 the boxes found in each native frame take the frame's lowest pixel value. Compressed (encapsulated) pixel data returns an error.
+`dicomredactor.Deidentify` applies the PS3.15 Basic Application Level Confidentiality Profile to the tags: it removes or empties
+the listed attributes and private tags and maps UIDs to keyed `2.25` UIDs, so studies stay linked. `gen_profile.py` builds
+the tag table from innolitics/dicom-standard.
 
 ```go
 out, boxes, err := imageredactor.Redact(ctx, img, tesseract.OCR{Languages: []string{"eng"}}, a, "en", color.Black)
