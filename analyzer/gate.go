@@ -160,6 +160,7 @@ type textIndex struct {
 	runeAt     []int32
 	ascii      bool
 	foldUnsafe bool
+	explain    bool
 }
 
 func newTextIndex(text string) *textIndex {

@@ -33,6 +33,20 @@ type Result struct {
 	Start  int     `json:"start"`
 	End    int     `json:"end"`
 	Score  float64 `json:"score"`
+	// Explanation is set only when the caller asks for it; the JSON names follow Presidio's decision process.
+	Explanation *Explanation `json:"analysis_explanation,omitempty"`
+}
+
+// Explanation records how a Result got its score.
+type Explanation struct {
+	Recognizer              string  `json:"recognizer"`
+	PatternName             string  `json:"pattern_name,omitempty"`
+	Pattern                 string  `json:"pattern,omitempty"`
+	OriginalScore           float64 `json:"original_score"`
+	Score                   float64 `json:"score"`
+	ScoreContextImprovement float64 `json:"score_context_improvement"`
+	ContextWord             string  `json:"supportive_context_word,omitempty"`
+	Validation              *bool   `json:"validation_result,omitempty"`
 }
 
 // Merge follows Presidio's remove_duplicates: it drops zero scores and spans inside a same-entity span.

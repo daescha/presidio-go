@@ -364,7 +364,7 @@ func TestContextMatchesSpanishLemmas(t *testing.T) {
 			if len(results) != 1 {
 				t.Fatalf("got %d results %v, want 1", len(results), results)
 			}
-			if got := supportiveContext(tokenize(text, "es"), results[0].Start, postal.context, "es"); got != boosted {
+			if got := supportiveContext(tokenize(text, "es"), results[0].Start, postal.context, "es") != ""; got != boosted {
 				t.Fatalf("boosted: got %v, want %v", got, boosted)
 			}
 		})
@@ -381,7 +381,7 @@ func TestContextMatchesSurfaceWhereLemmaDiffers(t *testing.T) {
 		{"Finanzämter 123456789", "de", "finanzamt"},
 	} {
 		t.Run(c.text, func(t *testing.T) {
-			if !supportiveContext(tokenize(c.text, c.lang), utf8.RuneCountInString(c.text)-1, []string{c.context}, c.lang) {
+			if supportiveContext(tokenize(c.text, c.lang), utf8.RuneCountInString(c.text)-1, []string{c.context}, c.lang) == "" {
 				t.Fatalf("context %q not found", c.context)
 			}
 		})
@@ -801,5 +801,40 @@ func TestAllowAndDenyLists(t *testing.T) {
 	}
 	if want := []Result{{Entity: "COMPETITOR", Start: 4, End: 11, Score: 1}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestExplain(t *testing.T) {
+	a, err := New(WithEntities("CREDIT_CARD", "US_SSN", "COMPETITOR"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, text := context.Background(), "card 4111 1111 1111 1111, ssn 536-22-1234, Initech"
+	plain, err := a.Analyze(ctx, text, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(plain, func(r Result) bool { return r.Explanation != nil }); i >= 0 {
+		t.Fatalf("got explanation without Explain: %v", plain[i])
+	}
+	got, err := a.Analyze(ctx, text, "en", Explain(), DenyList("COMPETITOR", "initech"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	byEntity := map[string]*Explanation{}
+	for _, r := range got {
+		if r.Explanation == nil || r.Explanation.Score != r.Score {
+			t.Fatalf("explanation %v does not match %v", r.Explanation, r)
+		}
+		byEntity[r.Entity] = r.Explanation
+	}
+	if e := byEntity["CREDIT_CARD"]; e == nil || e.Recognizer != "CreditCardRecognizer" || e.PatternName == "" || e.Pattern == "" || e.Validation == nil || !*e.Validation || e.OriginalScore >= 1 {
+		t.Fatalf("credit card: %+v", e)
+	}
+	if e := byEntity["US_SSN"]; e == nil || e.ContextWord != "ssn" || e.ScoreContextImprovement <= 0 {
+		t.Fatalf("ssn: %+v", e)
+	}
+	if e := byEntity["COMPETITOR"]; e == nil || e.Recognizer != "DenyList" {
+		t.Fatalf("deny list: %+v", e)
 	}
 }

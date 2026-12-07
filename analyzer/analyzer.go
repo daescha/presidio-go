@@ -43,6 +43,9 @@ const (
 // Result is one detected entity.
 type Result = recognizers.Result
 
+// Explanation is recognizers.Explanation.
+type Explanation = recognizers.Explanation
+
 type patternDef struct {
 	Name  string  `json:"name" yaml:"name"`
 	Regex string  `json:"regex" yaml:"regex"`
@@ -129,6 +132,7 @@ type recognizerConf struct {
 }
 
 type localPattern struct {
+	name, regex  string
 	re, anchored *regexp2.Regexp
 	gate         *regexp.Regexp
 	fold         bool
@@ -321,7 +325,7 @@ func New(opts ...Option) (*Analyzer, error) {
 					return nil, fmt.Errorf("%s pattern %q: %w", class, p.Name, err)
 				}
 				re.MatchTimeout = regexTimeout
-				lp := localPattern{re: re, score: p.Score, tune: &patternTune{}, fold: options&regexp2.IgnoreCase != 0 || strings.Contains(p.Regex, "(?i")}
+				lp := localPattern{name: p.Name, regex: p.Regex, re: re, score: p.Score, tune: &patternTune{}, fold: options&regexp2.IgnoreCase != 0 || strings.Contains(p.Regex, "(?i")}
 				if lp.gate = gateRegex(p.Regex, options&regexp2.IgnoreCase != 0, options&regexp2.Singleline != 0); lp.gate != nil {
 					lp.anchored = regexp2.MustCompile(`\G(?:`+p.Regex+`)`, options)
 					lp.anchored.MatchTimeout = regexTimeout
@@ -367,9 +371,13 @@ func (a *Analyzer) Entities(language string) []string {
 type CallOption func(*call)
 
 type call struct {
-	allow []string
-	deny  map[string][]string
+	explain bool
+	allow   []string
+	deny    map[string][]string
 }
+
+// Explain sets Result.Explanation on every result.
+func Explain() CallOption { return func(c *call) { c.explain = true } }
 
 // AllowList drops results whose matched text equals one of words.
 func AllowList(words ...string) CallOption {
@@ -439,8 +447,16 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string, opts ...C
 					tokens = tokenize(text, language)
 				}
 				header := slices.IndexFunc(cells, func(c tableCell) bool { return c.start <= res.Start && res.Start < c.end })
-				if supportiveContext(tokens, res.Start, context, language) || header >= 0 && supportiveContext(tokenize(cells[header].header, language), 0, context, language) {
-					res.Score = min(max(res.Score+contextBoost, contextMinScore), 1)
+				word := supportiveContext(tokens, res.Start, context, language)
+				if word == "" && header >= 0 {
+					word = supportiveContext(tokenize(cells[header].header, language), 0, context, language)
+				}
+				if word != "" {
+					boosted := min(max(res.Score+contextBoost, contextMinScore), 1)
+					if res.Explanation != nil {
+						res.Explanation.ContextWord, res.Explanation.ScoreContextImprovement = word, boosted-res.Score
+					}
+					res.Score = boosted
 				}
 			}
 			threshold, ok := thresholds[res.Entity]
@@ -457,6 +473,7 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string, opts ...C
 		}
 	}
 	index := newTextIndex(text)
+	index.explain = c.explain
 	for i, r := range local {
 		if !slices.Contains(entities, r.entity) {
 			continue
@@ -478,6 +495,11 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string, opts ...C
 		if err != nil {
 			return nil, err
 		}
+		if c.explain {
+			for k := range found {
+				found[k].Explanation = &Explanation{Recognizer: strings.TrimPrefix(fmt.Sprintf("%T", x), "*"), OriginalScore: found[k].Score}
+			}
+		}
 		add(len(local)+i, found, x.Context(language), nil)
 	}
 	for entity, words := range c.deny {
@@ -488,7 +510,11 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string, opts ...C
 		re := regexp2.MustCompile(`(?:^|(?<=\W))(?:`+strings.Join(quoted, "|")+`)(?:(?=\W)|$)`, regexp2.Multiline|regexp2.Singleline|regexp2.IgnoreCase)
 		var found []Result
 		for m, _ := re.FindStringMatch(original); m != nil; m, _ = re.FindNextMatch(m) {
-			found = append(found, Result{Entity: entity, Start: m.RuneIndex, End: m.RuneIndex + m.RuneLength, Score: 1})
+			res := Result{Entity: entity, Start: m.RuneIndex, End: m.RuneIndex + m.RuneLength, Score: 1}
+			if c.explain {
+				res.Explanation = &Explanation{Recognizer: "DenyList", Pattern: re.String(), OriginalScore: 1}
+			}
+			found = append(found, res)
 		}
 		add(len(local)+len(a.external), found, nil, nil)
 	}
@@ -516,7 +542,13 @@ func (a *Analyzer) Analyze(ctx context.Context, text, language string, opts ...C
 	if a.ensemble {
 		results = ensemble(original, results, sources, len(local))
 	}
-	return recognizers.Merge(results), nil
+	results = recognizers.Merge(results)
+	for _, r := range results {
+		if r.Explanation != nil {
+			r.Explanation.Score = r.Score
+		}
+	}
+	return results, nil
 }
 
 func ensemble(text string, results []Result, sources []int, firstExternal int) []Result {
@@ -568,16 +600,31 @@ func ensemble(text string, results []Result, sources []int, firstExternal int) [
 
 func (r *localRecognizer) analyze(t *textIndex) ([]Result, error) {
 	if r.phone != nil {
-		return r.phoneResults(t.text), nil
+		out := r.phoneResults(t.text)
+		if t.explain {
+			for i := range out {
+				out[i].Explanation = &Explanation{Recognizer: r.class, OriginalScore: out[i].Score}
+			}
+		}
+		return out, nil
 	}
 	var out []Result
 	for _, p := range r.patterns {
 		err := p.matches(t, func(m *regexp2.Match) {
+			var res Result
+			var ok bool
 			if r.class == "IbanRecognizer" {
-				if res, ok := r.ibanResult(m, p.score); ok {
-					out = append(out, res)
+				res, ok = r.ibanResult(m, p.score)
+			} else {
+				res, ok = r.score(m.String(), m.RuneIndex, m.RuneIndex+m.RuneLength, p.score)
+			}
+			if ok && t.explain {
+				res.Explanation = &Explanation{Recognizer: r.class, PatternName: p.name, Pattern: p.regex, OriginalScore: p.score}
+				if r.checks.validate != nil && res.Score != p.score {
+					res.Explanation.Validation = new(true)
 				}
-			} else if res, ok := r.score(m.String(), m.RuneIndex, m.RuneIndex+m.RuneLength, p.score); ok {
+			}
+			if ok {
 				out = append(out, res)
 			}
 		})
@@ -792,10 +839,11 @@ func joins(before, c, after rune) bool {
 }
 
 // Russian inflects by suffix, so its context words match word starts; a substring match would find инн inside длинный
-func supportiveContext(tokens []token, start int, context []string, language string) bool {
+// supportiveContext returns the context word found near start, or "" when there is none.
+func supportiveContext(tokens []token, start int, context []string, language string) string {
 	idx := slices.IndexFunc(tokens, func(t token) bool { return t.start == start || start < t.end })
 	if idx < 0 {
-		return false
+		return ""
 	}
 	var words []string
 	for _, step := range [...]struct{ dir, n int }{{-1, contextPrefixCount + 1}, {1, contextSuffixCount + 1}} {
@@ -814,10 +862,10 @@ func supportiveContext(tokens []token, start int, context []string, language str
 		if slices.ContainsFunc(words, func(w string) bool {
 			return language == "ru" && strings.HasPrefix(w, c) || language != "ru" && strings.Contains(w, c)
 		}) {
-			return true
+			return c
 		}
 	}
-	return false
+	return ""
 }
 
 func first(s []string) string {
