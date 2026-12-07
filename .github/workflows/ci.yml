@@ -38,13 +38,10 @@ jobs:
         shell: bash
   tesseract:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ocr/tesseract
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: ocr/tesseract/go.mod
       - run: sudo apt-get install -y libtesseract-dev tesseract-ocr-eng
-      - run: go vet ./... && go test -count=1 ./...
+      - run: for m in ocr/tesseract dicomredactor; do (cd $m && go vet ./... && go test -count=1 ./...) || exit 1; done

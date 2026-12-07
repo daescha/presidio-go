@@ -89,6 +89,9 @@ It also repeats each external result at every whole-word occurrence of the same 
 fills the boxes of matched words. It returns the filled boxes too, for review. The `ocr/tesseract` module implements
 `OCR` with Tesseract through gosseract; it needs cgo and `libtesseract` (`tesseract-devel`, `libtesseract-dev`).
 
+The `dicomredactor` module follows `DicomImageRedactorEngine`: names and IDs from text tags join a `PERSON` deny list, and
+the boxes found in each native frame take the frame's lowest pixel value. Compressed (encapsulated) pixel data returns an error.
+
 ```go
 out, boxes, err := imageredactor.Redact(ctx, img, tesseract.OCR{Languages: []string{"eng"}}, a, "en", color.Black)
 ```
