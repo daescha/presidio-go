@@ -36,3 +36,15 @@ jobs:
       - run: diff -u recognizers/recognizers.json "$RUNNER_TEMP/recognizers.json"
       - run: for f in es en it; do cmp <(zcat recognizers/${f}_lemma_lookup.json.gz) <(zcat "$RUNNER_TEMP/${f}_lemma_lookup.json.gz"); done
         shell: bash
+  tesseract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ocr/tesseract
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ocr/tesseract/go.mod
+      - run: sudo apt-get install -y libtesseract-dev tesseract-ocr-eng
+      - run: go vet ./... && go test -count=1 ./...

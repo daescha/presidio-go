@@ -83,6 +83,16 @@ It also repeats each external result at every whole-word occurrence of the same 
 `Merge` follows Presidio's `remove_duplicates`. A registry entry for an NER recognizer keeps its entities out of
 `Analyzer.Entities`, so a caller sees which entities need an external model.
 
+## Images
+
+`imageredactor.Redact` follows Presidio's `ImageRedactorEngine`: it reads words with an `OCR`, analyzes their text and
+fills the boxes of matched words. It returns the filled boxes too, for review. The `ocr/tesseract` module implements
+`OCR` with Tesseract through gosseract; it needs cgo and `libtesseract` (`tesseract-devel`, `libtesseract-dev`).
+
+```go
+out, boxes, err := imageredactor.Redact(ctx, img, tesseract.OCR{Languages: []string{"eng"}}, a, "en", color.Black)
+```
+
 ## Evaluation
 
 `eval.Run` scores any `*analyzer.Analyzer`, NER recognizers included, against labelled documents and reports recall,
