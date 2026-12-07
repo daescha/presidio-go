@@ -23,6 +23,11 @@ Offsets count runes (Unicode code points), as Presidio does in Python.
 Presidio's regexes use lookarounds and backreferences, which Go's `regexp` does not support.
 The analyzer compiles them with [dlclark/regexp2](https://github.com/dlclark/regexp2).
 
+Outside the module's scope:
+
+- A REST server. Wrap `Analyzer` and `Anonymize` in the HTTP framework of your choice.
+- A bundled NER model. The `ner/hugot` and `ner/hashner` sub-modules supply one, or see [NER](#ner).
+
 ## Usage
 
 ```go
