@@ -24,7 +24,7 @@ AI4PRIVACY = {
 }
 OPENPII = AI4PRIVACY | {"IPV4": "IP_ADDRESS", "IPV6": "IP_ADDRESS", "IBAN": "IBAN_CODE", "URL": "URL", "ORGANISATION": "ORGANIZATION"}
 OPENPII_US = {"SOCIALNUM": "US_SSN", "DRIVERLICENSENUM": "US_DRIVER_LICENSE", "PASSPORTNUM": "US_PASSPORT"}
-OPENPII_LANGUAGES = {"en", "de", "es", "fr", "it", "nl", "sv"}
+OPENPII_LANGUAGES = {"en", "de", "es", "fr", "it", "nl", "sv", "pt", "pl", "fi"}
 
 
 def spans(raw, mapping):
@@ -73,11 +73,10 @@ def main():
     by_language = {}
     for d in docs:
         by_language.setdefault(d["language"], []).append(d)
-    rng = random.Random(0)
     with gzip.open(a.out, "wt", encoding="utf-8", compresslevel=9) as out:
         for language in sorted(by_language):
             group = by_language[language]
-            for d in rng.sample(group, min(a.per_language, len(group))):
+            for d in random.Random(language).sample(group, min(a.per_language, len(group))):
                 out.write(json.dumps(d, ensure_ascii=False) + "\n")
             print(language, min(a.per_language, len(group)), "of", len(group), flush=True)
 

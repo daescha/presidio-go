@@ -28,7 +28,7 @@ func TestRecallDoesNotRegress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := analyzer.New(analyzer.WithLanguages("en", "de", "es", "fr", "it", "nl", "sv"), analyzer.WithRegistry(registry))
+	a, err := analyzer.New(analyzer.WithLanguages("en", "de", "es", "fr", "it", "nl", "sv", "pt", "pl", "fi"), analyzer.WithRegistry(registry))
 	if err != nil {
 		t.Fatal(err)
 	}
