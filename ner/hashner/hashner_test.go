@@ -18,6 +18,16 @@ var candidates = map[string][]string{
 	"en": {"hashner-en-pii", "hashner-en-pii-small", "en_core_web_lg", "en_core_web_md", "en_core_web_sm"},
 	"de": {"hashner-de-pii", "hashner-de-pii-small", "de_core_news_lg", "de_core_news_md", "de_core_news_sm"},
 	"es": {"hashner-es-pii", "xx_ent_wiki_sm", "es_core_news_lg", "es_core_news_md", "es_core_news_sm"},
+	"fr": {"hashner-fr-pii", "fr_core_news_lg", "fr_core_news_md", "fr_core_news_sm"},
+	"it": {"hashner-it-pii", "it_core_news_lg", "it_core_news_md", "it_core_news_sm"},
+	"nl": {"hashner-nl-pii", "nl_core_news_lg", "nl_core_news_md", "nl_core_news_sm"},
+	"sv": {"hashner-sv-pii", "sv_core_news_lg", "sv_core_news_md", "sv_core_news_sm"},
+	"pt": {"hashner-pt-pii", "pt_core_news_lg", "pt_core_news_md", "pt_core_news_sm"},
+	"pl": {"hashner-pl-pii", "pl_core_news_lg", "pl_core_news_md", "pl_core_news_sm"},
+	"fi": {"hashner-fi-pii", "fi_core_news_lg", "fi_core_news_md", "fi_core_news_sm"},
+	"tr": {"hashner-tr-pii"},
+	"ru": {"hashner-ru-pii", "ru_core_news_lg", "ru_core_news_md", "ru_core_news_sm"},
+	"zh": {"hashner-zh-pii"},
 }
 
 // recognizer loads the exports under $HASHNER_MODELS and skips when the library or an export is missing.
@@ -116,18 +126,26 @@ func TestAnalyze(t *testing.T) {
 }
 
 func TestEvalGretel(t *testing.T) {
-	r := recognizer(t, "en", "de", "es")
+	runEval(t, "gretel", "en", "de", "es", "fr", "it", "nl", "sv")
+}
+
+func TestEvalOpenPII(t *testing.T) {
+	runEval(t, "openpii", "en", "de", "es", "fr", "it", "nl", "sv", "pt", "pl", "fi")
+}
+
+func runEval(t *testing.T, set string, langs ...string) {
+	r := recognizer(t, langs...)
 	registry, err := os.ReadFile("../../testdata/registry/precision.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs, err := eval.Load("../../testdata/eval_gretel.jsonl.gz")
+	docs, err := eval.Load("../../testdata/eval_" + set + ".jsonl.gz")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, extra := range map[string][]analyzer.Option{"plain": nil, "ensemble": {analyzer.WithEnsemble()}} {
 		t.Run(name, func(t *testing.T) {
-			opts := append([]analyzer.Option{analyzer.WithLanguages("en", "de", "es"), analyzer.WithRegistry(registry),
+			opts := append([]analyzer.Option{analyzer.WithLanguages(langs...), analyzer.WithRegistry(registry),
 				analyzer.WithRecognizers(r)}, extra...)
 			a, err := analyzer.New(opts...)
 			if err != nil {
@@ -137,7 +155,7 @@ func TestEvalGretel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Logf("gretel %s\n%s", name, rep)
+			t.Logf("%s %s\n%s", set, name, rep)
 		})
 	}
 }

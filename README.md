@@ -85,6 +85,19 @@ When two recognizers report overlapping spans of one entity, it raises their sco
 It drops an external result that overlaps a checksum-validated pattern of another entity.
 It also repeats each external result at every whole-word occurrence of the same text.
 
+`ner/hashner` runs spaCy CNN models through the [hashner](https://github.com/daescha/hashner) C library; build with
+`-tags hashner` and cgo. These exports are distilled for PII from GLiNER labels and OpenPII:
+
+| Language | Model |
+|---|---|
+| en, de, es | `daescha/hashner-{en,de,es}-pii`; `-small` without word vectors for en and de |
+| fr, it, nl, sv | `daescha/hashner-{fr,it,nl,sv}-pii` |
+| pt, pl, fi, tr, ru | `daescha/hashner-{pt,pl,fi,tr,ru}-pii` |
+| zh | `daescha/hashner-zh-pii`, jieba tokens |
+
+Any spaCy v3 CNN pipeline that hashner's `export.py` accepts also works. The models are on Hugging Face; each card
+lists recall and precision on the Gretel and OpenPII eval sets.
+
 `Merge` follows Presidio's `remove_duplicates`. A registry entry for an NER recognizer keeps its entities out of
 `Analyzer.Entities`, so a caller sees which entities need an external model.
 
