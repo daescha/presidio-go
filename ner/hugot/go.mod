@@ -5,7 +5,7 @@ go 1.27.0
 replace github.com/daescha/presidio-go => ../..
 
 require (
-	github.com/daescha/presidio-go v0.0.0-00010101000000-000000000000
+	github.com/daescha/presidio-go v0.2.0
 	github.com/knights-analytics/hugot v0.9.1-0.20261206151908-aad264c2b591
 )
 

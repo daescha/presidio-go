@@ -2,7 +2,7 @@ module github.com/daescha/presidio-go/ner/hashner
 
 go 1.27
 
-require github.com/daescha/presidio-go v0.0.0
+require github.com/daescha/presidio-go v0.2.0
 
 require (
 	github.com/dlclark/regexp2/v2 v2.14.0 // indirect
