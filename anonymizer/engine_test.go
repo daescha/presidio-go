@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -93,6 +94,34 @@ func TestOperators(t *testing.T) {
 
 	boom := errors.New("boom")
 	_, err = Anonymize(text, results, map[string]Operator{"DEFAULT": func(string, string) (string, error) { return "", boom }})
+	if !errors.Is(err, boom) {
+		t.Fatalf("got %v, want %v", err, boom)
+	}
+}
+
+func TestWithPrepare(t *testing.T) {
+	text := "Anna  Anna pays 4111111111111111"
+	results := []Result{
+		{Entity: "PERSON", Start: 0, End: 4, Score: 0.85},
+		{Entity: "PERSON", Start: 6, End: 10, Score: 0.85},
+		{Entity: "CREDIT_CARD", Start: 16, End: 32, Score: 1},
+		{Entity: "PHONE_NUMBER", Start: 20, End: 30, Score: 0.4},
+	}
+	var got []Span
+	_, err := Anonymize(text, results, map[string]Operator{"DEFAULT": Keep()}, WithPrepare(func(spans []Span) error {
+		got = spans
+		return nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Span{{Entity: "CREDIT_CARD", Text: "4111111111111111"}, {Entity: "PERSON", Text: "Anna  Anna"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+
+	boom := errors.New("boom")
+	_, err = Deanonymize(text, results, nil, WithPrepare(func([]Span) error { return boom }))
 	if !errors.Is(err, boom) {
 		t.Fatalf("got %v, want %v", err, boom)
 	}

@@ -108,6 +108,24 @@ func Decrypt(key []byte) Operator {
 	}
 }
 
+// Span is one resolved span, in the order the engine calls its operators.
+type Span struct {
+	Entity string
+	Text   string
+}
+
+// Option configures one Anonymize or Deanonymize call.
+type Option func(*callConfig)
+
+type callConfig struct {
+	prepare func([]Span) error
+}
+
+// WithPrepare calls fn with every span before any operator runs, so operators can serve results fetched in bulk.
+func WithPrepare(fn func(spans []Span) error) Option {
+	return func(c *callConfig) { c.prepare = fn }
+}
+
 type engineSpan struct {
 	entity     string
 	start, end int
@@ -125,7 +143,7 @@ func toSpans(results []Result) []*engineSpan {
 }
 
 // Anonymize follows Presidio's AnonymizerEngine; operators map entity types, with "DEFAULT" as fallback, to operators.
-func Anonymize(text string, results []Result, operators map[string]Operator) (string, error) {
+func Anonymize(text string, results []Result, operators map[string]Operator, opts ...Option) (string, error) {
 	spans := toSpans(results)
 	sort.SliceStable(spans, func(i, j int) bool {
 		if spans[i].start != spans[j].start {
@@ -135,12 +153,12 @@ func Anonymize(text string, results []Result, operators map[string]Operator) (st
 	})
 	spans = removeConflicts(spans)
 	spans = mergeWhitespace([]rune(text), spans)
-	return operateReverse(text, spans, operators, Replace(""))
+	return operateReverse(text, spans, operators, Replace(""), opts)
 }
 
 // Deanonymize follows Presidio's DeanonymizeEngine: it applies operators without conflict resolution.
-func Deanonymize(text string, results []Result, operators map[string]Operator) (string, error) {
-	return operateReverse(text, toSpans(results), operators, Keep())
+func Deanonymize(text string, results []Result, operators map[string]Operator, opts ...Option) (string, error) {
+	return operateReverse(text, toSpans(results), operators, Keep(), opts)
 }
 
 // removeConflicts mirrors _remove_conflicts_and_get_text_manipulation_data; pointers let merges reach later iterations.
@@ -192,7 +210,7 @@ func mergeWhitespace(orig []rune, spans []*engineSpan) []*engineSpan {
 	return merged
 }
 
-func operateReverse(text string, spans []*engineSpan, operators map[string]Operator, fallback Operator) (string, error) {
+func operateReverse(text string, spans []*engineSpan, operators map[string]Operator, fallback Operator, opts []Option) (string, error) {
 	orig := []rune(text)
 	last := len(orig)
 	ordered := slices.Clone(spans)
@@ -203,20 +221,34 @@ func operateReverse(text string, spans []*engineSpan, operators map[string]Opera
 		return ordered[i].end > ordered[j].end
 	})
 
+	items := make([]Span, len(ordered))
+	for i, s := range ordered {
+		items[i] = Span{Entity: s.entity, Text: string(orig[s.start:s.end])}
+	}
+	var cfg callConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
+	if cfg.prepare != nil {
+		if err := cfg.prepare(items); err != nil {
+			return "", err
+		}
+	}
+
 	type edit struct {
 		repl       string
 		start, end int
 	}
 	edits := make([]edit, 0, len(ordered))
 	total := len(orig)
-	for _, s := range ordered {
+	for i, s := range ordered {
 		op, ok := operators[s.entity]
 		if !ok {
 			if op, ok = operators["DEFAULT"]; !ok {
 				op = fallback
 			}
 		}
-		repl, err := op(s.entity, string(orig[s.start:s.end]))
+		repl, err := op(s.entity, items[i].Text)
 		if err != nil {
 			return "", err
 		}

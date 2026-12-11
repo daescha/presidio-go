@@ -56,6 +56,8 @@ text, err := anonymizer.Anonymize("Call 212-555-0123 or mail jane@example.com", 
 - `Analyze` takes per-call `analyzer.AllowList`, `analyzer.AllowListRegex` and `analyzer.DenyList(entity, words...)`, like Presidio's `allow_list` and deny-list recognizers.
 - `analyzer.Explain()` sets `Result.Explanation`: recognizer, pattern, original and final score, the context word and validation, like Presidio's `return_decision_process`.
 - `Analyzer.AnalyzeFields` maps each field of JSON-like records (nested keys joined by `.`) to its most common entity, and `anonymizer.AnonymizeFields` applies that entity's operator to whole values, like presidio-structured.
+- `anonymizer.WithPrepare(fn)` passes every resolved span to `fn` before any operator runs, so operators can serve
+  replacements fetched in one bulk call.
 - Built-in operators: `Replace`, `Mask`, `Hash` (SHA-256), `Redact`, `Keep`, and `Encrypt`/`Decrypt`, which are
   byte-compatible with Presidio's AES-CBC `encrypt`/`decrypt`. Any `func(entity, text string) (string, error)`
   is an `Operator` too. `"DEFAULT"` applies to entity types without their own operator.
