@@ -1,6 +1,9 @@
 package analyzer
 
 import (
+	"runtime"
+	"slices"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -55,8 +58,7 @@ func (r *localRecognizer) phoneResults(text string) []Result {
 		}
 	}
 	flush()
-	var out []Result
-	for _, w := range windows {
+	matchWindow := func(w [2]int, region string) []Result {
 		lo, hi := max(0, w[0]-phoneMargin), min(len(text), w[1]+phoneMargin)
 		for lo > 0 && !utf8.RuneStart(text[lo]) {
 			lo--
@@ -65,13 +67,28 @@ func (r *localRecognizer) phoneResults(text string) []Result {
 			hi++
 		}
 		base := utf8.RuneCountInString(text[:lo])
-		for _, region := range r.phone.regions {
-			for m := range phonenumbers.FindNumbersWithLeniency(text[lo:hi], region, phonenumbers.Leniency(r.phone.leniency), phoneMaxTries) {
-				start := base + utf8.RuneCountInString(text[lo:lo+m.Start()])
-				end := start + utf8.RuneCountInString(m.RawString())
-				out = append(out, Result{Entity: r.entity, Start: start, End: end, Score: phoneScore})
-			}
+		var found []Result
+		for m := range phonenumbers.FindNumbersWithLeniency(text[lo:hi], region, phonenumbers.Leniency(r.phone.leniency), phoneMaxTries) {
+			start := base + utf8.RuneCountInString(text[lo:lo+m.Start()])
+			found = append(found, Result{Entity: r.entity, Start: start, End: start + utf8.RuneCountInString(m.RawString()), Score: phoneScore})
 		}
+		return found
 	}
+	parts := make([][]Result, len(windows)*len(r.phone.regions))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(parts)) {
+		wg.Go(func() {
+			for i := range jobs {
+				parts[i] = matchWindow(windows[i/len(r.phone.regions)], r.phone.regions[i%len(r.phone.regions)])
+			}
+		})
+	}
+	for i := range parts {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	out := slices.Concat(parts...)
 	return recognizers.Merge(out)
 }
