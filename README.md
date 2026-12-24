@@ -79,6 +79,9 @@ type Recognizer interface {
 a, err := analyzer.New(analyzer.WithRecognizers(myNER))
 ```
 
+`ner/hugot`'s `WithGLiNER` runs a GLiNER ONNX export, such as
+[daescha/gliner_multi-v2.1-onnx](https://huggingface.co/daescha/gliner_multi-v2.1-onnx), exported with gliner 0.2.31.
+
 Its results go through the same entity filter, context enhancement, score threshold and merge as the built-ins, and
 `Analyzer.Entities` lists its entity types. Results from elsewhere can also be combined with `recognizers.Merge`.
 

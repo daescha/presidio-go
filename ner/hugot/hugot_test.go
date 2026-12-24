@@ -28,7 +28,7 @@ func newTestRecognizer(t testing.TB, opts ...Option) *Recognizer {
 	model := env("HUGOT_NER_MODEL", filepath.Join(deps, "models/distilbert-base-multilingual-cased-ner-hrl"))
 	onnx := env("HUGOT_NER_ONNX", "model_quantized.onnx")
 	if slices.ContainsFunc(opts, func(o Option) bool { c := config{}; o(&c); return c.gliner }) {
-		model = env("HUGOT_GLINER_MODEL", filepath.Join(deps, "models/onnx-community_gliner_multi-v2.1"))
+		model = env("HUGOT_GLINER_MODEL", filepath.Join(deps, "models/daescha_gliner_multi-v2.1-onnx"))
 		onnx = env("HUGOT_GLINER_ONNX", "onnx/model.onnx")
 	}
 	lib := env("ORT_LIBRARY_DIR", filepath.Join(deps, "ort/lib"))
@@ -141,19 +141,22 @@ func TestEval(t *testing.T) {
 }
 
 func BenchmarkAnalyze(b *testing.B) {
-	r := newTestRecognizer(b)
 	docs, err := eval.Load("../../testdata/eval_gretel.jsonl.gz")
 	if err != nil {
 		b.Fatal(err)
 	}
-	runes := 0
-	for i := 0; b.Loop(); i++ {
-		d := docs[i%len(docs)]
-		_, err := r.Analyze(context.Background(), d.Text, d.Language)
-		if err != nil {
-			b.Fatal(err)
-		}
-		runes += len([]rune(d.Text))
+	for name, opts := range map[string][]Option{"ner": nil, "gliner": {WithGLiNER(nil)}} {
+		b.Run(name, func(b *testing.B) {
+			r := newTestRecognizer(b, opts...)
+			runes := 0
+			for i := 0; b.Loop(); i++ {
+				d := docs[i%len(docs)]
+				if _, err := r.Analyze(context.Background(), d.Text, d.Language); err != nil {
+					b.Fatal(err)
+				}
+				runes += len([]rune(d.Text))
+			}
+			b.ReportMetric(float64(b.Elapsed().Microseconds())*1000/float64(runes), "µs/1000runes")
+		})
 	}
-	b.ReportMetric(float64(b.Elapsed().Microseconds())*1000/float64(runes), "µs/1000runes")
 }
